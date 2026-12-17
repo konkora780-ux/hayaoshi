@@ -158,6 +158,16 @@ dialog code { background:#fff3b0; padding:2px 6px; border-radius:6px; color:var(
 .sec { font-weight:900; margin-top:14px; font-size:14px; }
 .dlg-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
 .state { font-weight:900; font-size:14px; margin:8px 0; }
+/* カウントダウン */
+.cd { margin-top:20px; font-family:var(--disp); font-size:clamp(50px,6vw,100px); width:1.7em; height:1.7em; border-radius:50%;
+  display:grid; place-items:center; background:#fff; border:6px solid var(--line); box-shadow:6px 6px 0 var(--line); line-height:1; }
+.cd.hurry { background:var(--ok); color:#fff; -webkit-text-stroke:3px var(--line); paint-order:stroke fill; animation:shake .2s linear infinite; }
+.secret { font-family:var(--disp); font-size:clamp(22px,2.4vw,38px); text-align:center; line-height:1.5; margin-top:6vh; }
+/* ルール説明 */
+.rules { background:#fff; border:6px solid var(--line); border-radius:36px; box-shadow:12px 12px 0 var(--line); padding:3vh 4vw; max-width:80vw; }
+.rules li { font-weight:900; font-size:clamp(20px,2.4vw,38px); line-height:1.6; margin-left:1.2em; }
+.rules li b { color:var(--pink); }
+
 /* 結果発表 */
 .result { position:fixed; inset:0; z-index:40; display:none; flex-direction:column; align-items:center; justify-content:center; gap:3vh;
   background:#ffd93d; background-image:repeating-conic-gradient(from 0deg at 50% 60%, #ffe98a 0 10deg, #ffd93d 10deg 20deg); }
@@ -193,6 +203,8 @@ body.screen main { padding-bottom:30px; }
   <div class="qpill">第 <span id="q-no">1</span> 問<small id="q-total"></small></div>
   <div class="spacer"></div>
   <button class="ibtn t-only" id="final-btn">🏆 結果発表</button>
+  <button class="ibtn t-only" id="hide-btn">🙈 順位を隠す</button>
+  <button class="ibtn t-only" id="rules-btn">📢 ルール説明</button>
   <button class="ibtn t-only" id="peek-btn">👀 答え</button>
   <button class="ibtn t-only" id="screen-btn">📺 映す画面を開く</button>
   <button class="ibtn" id="prev-btn">◀</button>
@@ -291,12 +303,14 @@ const song = () => songs[qIndex];
 const SCREEN = new URLSearchParams(location.search).has('screen');
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('intro-quiz') : null;
 let peekOn = false;
+let rankHidden = false;   // 映す画面のランキングを隠すか
 function broadcast(extra) {
   if (!bc || SCREEN) return;
   const center = $('center').cloneNode(true);
   center.querySelector('.peek')?.remove();   // 先生だけの答えは送らない
   bc.postMessage({ status: $('status').textContent, cls: $('status').className, center: center.innerHTML,
-    order: $('order').innerHTML, qno: $('q-no').textContent, qtotal: $('q-total').textContent, rows: $('rows').innerHTML, ...extra });
+    order: $('order').innerHTML, qno: $('q-no').textContent, qtotal: $('q-total').textContent,
+    rows: rankHidden ? '<div class="secret">🤫<br>ランキングは<br>結果発表まで<br>ひみつ！</div>' : $('rows').innerHTML, ...extra });
 }
 
 // ===== 早押しサーバーとの接続 =====
@@ -330,6 +344,7 @@ const sfx = (() => {
       for (let t = 0; t < sec; t += 0.06) tone(90 + Math.random() * 40, t, 0.07, 'triangle', 0.08 + 0.25 * t / sec);
       tone(70, sec, 0.5, 'sine', 0.5);   // ドン！
     },
+    tick(hurry) { tone(hurry ? 1200 : 900, 0, 0.08, 'square', 0.12); },
     fanfare(delay = 0) { [523, 659, 784, 1047].forEach((f, i) => tone(f, delay + i * 0.13, i === 3 ? 0.9 : 0.18, 'square', 0.14)); },
   };
 })();
@@ -338,10 +353,25 @@ document.addEventListener('pointerdown', () => { if (!SCREEN) sfx.unlock(); }, {
 // 今答える人 = 押した順のうち、まだ×になっていない最初の人
 const answerer = () => solved ? null : (state.pressOrder.find(p => !wrongIds.has(p.id)) || null);
 
+const CD_SEC = 8;   // 解答の制限時間（秒）
+let cdFor = null, cdLeft = 0, cdTimer = null;
+function stopCd() { clearInterval(cdTimer); cdTimer = null; cdFor = null; }
+function syncCd() {   // 解答者が変わったらカウントダウンを始め直す
+  const a = answerer();
+  if (!a) { stopCd(); return; }
+  if (cdFor === a.id) return;
+  stopCd(); cdFor = a.id; cdLeft = CD_SEC;
+  cdTimer = setInterval(() => {
+    cdLeft--;
+    if (cdLeft > 0) { sfx.tick(cdLeft <= 3); render(); }
+    else { stopCd(); $('ng-btn').onclick(); }   // 時間切れは自動で×
+  }, 1000);
+}
 function onState() {
   const a = answerer();
   if (a && (!lastAnswerer || lastAnswerer.id !== a.id)) { Sp.pause(); if (!wrongIds.size || !lastAnswerer) sfx.buzz(); }   // ボタンが押されたら曲を止めて効果音
   lastAnswerer = a;
+  syncCd();
   render();
 }
 
@@ -360,7 +390,8 @@ function render() {
       ${winner ? `<div class="who">○ ${esc(winner)} ＋1</div>` : ''}</div></div>`;
   } else if (a) {
     st = 'ANSWER'; cls = 'ans';
-    html = `<div class="ring" style="--c:${a.color}"><div class="lab">解答者</div><div class="nm">${esc(a.name)}</div></div>`;
+    html = `<div class="ring" style="--c:${a.color}"><div class="lab">解答者</div><div class="nm">${esc(a.name)}</div></div>
+      ${cdFor === a.id ? `<div class="cd${cdLeft <= 3 ? ' hurry' : ''}">${cdLeft}</div>` : ''}`;
   } else if (isOpen) {
     st = '♪ NOW PLAYING'; cls = 'live';
     html = `<div class="eq${Sp.playing || !s?.uri ? '' : ' paused'}">${'<i></i>'.repeat(9)}</div>
@@ -419,7 +450,7 @@ const spErr = e => alert('Spotifyの操作に失敗しました。\n「Spotify�
 
 // ===== 操作 =====
 function newQuestion() {
-  wrongIds = new Set(); solved = false; winner = null; lastAnswerer = null;
+  wrongIds = new Set(); solved = false; winner = null; lastAnswerer = null; stopCd();
   Sp.pause(); send({ type:'reset' }); render();
 }
 $('open-btn').onclick = async () => {
@@ -431,7 +462,7 @@ $('open-btn').onclick = async () => {
 $('ok-btn').onclick = () => {
   const a = answerer(); if (!a) return;
   scores[a.name] = (scores[a.name] || 0) + 1;
-  solved = true; winner = a.name;
+  solved = true; winner = a.name; stopCd();
   send({ type:'reset' });   // 受付終了（ほかの人は押せなくなる）
   sfx.ok(); flash(true); render(); renderBoard(a.name);
   if (song()?.uri) Sp.resume().catch(() => {});   // 正解の曲を続きから流す
@@ -440,6 +471,7 @@ $('ng-btn').onclick = async () => {
   const a = answerer(); if (!a) return;
   wrongIds.add(a.id); sfx.ng(); flash(false);
   lastAnswerer = answerer();
+  stopCd(); syncCd();
   render();
   // 次に押した人がいなければ、曲を続きから流して受付を続ける
   if (!lastAnswerer && song()?.uri && Sp.loggedIn) { try { await Sp.resume(); } catch (e) { spErr(e); } }
@@ -521,6 +553,7 @@ $('dev-reload').onclick = renderSp;
 $('sp-out').onclick = () => { if (confirm('Spotifyとの接続を解除しますか？')) { Sp.logout(); renderSp(); render(); } };
 
 $('peek-btn').onclick = () => { peekOn = !peekOn; render(); };
+$('hide-btn').onclick = () => { rankHidden = !rankHidden; $('hide-btn').textContent = rankHidden ? '👀 順位を映す' : '🙈 順位を隠す'; render(); };
 
 // ===== 結果発表（1位 → 2位 → 3位と4位を同時） =====
 let resStep = 0, resTimer = null;
@@ -552,9 +585,30 @@ function resultStep() {
     $('res-next').textContent = resStep === 1 ? '2位 発表 ▶' : resStep === 2 ? '3位・4位 発表 ▶' : 'おしまい';
   }, 2400);
 }
-$('final-btn').onclick = () => { if (!confirm('結果発表を始めますか？')) return; sfx.unlock(); Sp.pause(); resStep = 0; $('res-next').disabled = false; resultStep(); };
+const RULES = [
+  '曲が流れたら、曲名が分かった人は <b>ボタン</b> を押してください',
+  'いちばん早く押した人が <b>解答者</b> です',
+  `名前が出たら <b>${CD_SEC}秒以内</b> に曲名を答えてください`,
+  '正解なら <b>1点</b>！',
+  '不正解や時間切れのときは、次に押した人が答えます',
+  'まだ押していない人は、続けてボタンを押せます',
+  '最後に <b>結果発表</b> があります！',
+];
+$('rules-btn').onclick = () => {
+  showResult(`<div class="ttl">ルール説明</div><ol class="rules">${RULES.map(r => `<li>${r}</li>`).join('')}</ol>`);
+  $('res-next').style.display = 'none';
+  if ('speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    const text = 'イントロクイズのルールを説明します。' + RULES.map(r => r.replace(/<[^>]+>/g, '').replace(/ /g, '')).join('。') + '。それでは、がんばってください！';
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP'; u.rate = 1.0;
+    const v = speechSynthesis.getVoices().find(v => v.lang.startsWith('ja')); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  }
+};
+$('final-btn').onclick = () => { if (!confirm('結果発表を始めますか？')) return; sfx.unlock(); $('res-next').style.display = ''; Sp.pause(); resStep = 0; $('res-next').disabled = false; resultStep(); };
 $('res-next').onclick = () => { resStep++; resultStep(); };
-$('res-close').onclick = () => { clearTimeout(resTimer); $('result').classList.remove('show'); bc && bc.postMessage({ result: null }); };
+$('res-close').onclick = () => { clearTimeout(resTimer); if ('speechSynthesis' in window) speechSynthesis.cancel(); $('result').classList.remove('show'); bc && bc.postMessage({ result: null }); };
 $('screen-btn').onclick = () => window.open('/intro?screen=1', 'intro-screen', 'width=1280,height=720');
 
 if (SCREEN) {
