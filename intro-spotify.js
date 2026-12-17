@@ -1,0 +1,125 @@
+// イントロクイズ用 Spotify 連携（PKCE認証 + Web Playback SDK + Web API）
+// クライアントIDは先生の端末のlocalStorageにだけ保存します（秘密の鍵は使いません）
+(function () {
+  const LS = 'intro-spotify-v1';
+  const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
+  const REDIRECT = location.origin + '/intro';
+  let cfg = {};
+  try { cfg = JSON.parse(localStorage.getItem(LS)) || {}; } catch {}
+  const saveCfg = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch {} };
+
+  const Sp = {
+    redirectUri: REDIRECT,
+    ready: false,          // ブラウザ内プレーヤーの準備ができたか
+    sdkDeviceId: null,
+    playing: false,
+    onChange: () => {},    // 状態が変わったら画面側で再描画
+    get clientId() { return cfg.clientId || ''; },
+    get loggedIn() { return !!cfg.refresh; },
+    get deviceId() { return cfg.deviceId || Sp.sdkDeviceId; },
+    setDevice(id) { cfg.deviceId = id || null; saveCfg(); Sp.onChange(); },
+    setClientId(id) { cfg.clientId = id.trim(); saveCfg(); Sp.onChange(); },
+    logout() { cfg = { clientId: cfg.clientId }; saveCfg(); Sp.onChange(); },
+  };
+
+  // ---- 認証（PKCE：秘密の鍵を使わない安全な方式） ----
+  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  Sp.login = async function () {
+    if (!cfg.clientId) { alert('先にクライアントIDを入力してください'); return; }
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+    const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    sessionStorage.setItem('sp-verifier', verifier);
+    const q = new URLSearchParams({ client_id: cfg.clientId, response_type: 'code', redirect_uri: REDIRECT,
+      code_challenge_method: 'S256', code_challenge: challenge, scope: SCOPES });
+    location.href = 'https://accounts.spotify.com/authorize?' + q;
+  };
+  async function tokenRequest(params) {
+    const r = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: cfg.clientId, ...params }) });
+    if (!r.ok) throw new Error('token ' + r.status);
+    const j = await r.json();
+    cfg.access = j.access_token; cfg.expires = Date.now() + (j.expires_in - 60) * 1000;
+    if (j.refresh_token) cfg.refresh = j.refresh_token;
+    saveCfg();
+  }
+  async function handleRedirect() {
+    const p = new URLSearchParams(location.search);
+    if (!p.get('code')) return;
+    history.replaceState(null, '', '/intro');
+    try {
+      await tokenRequest({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: REDIRECT,
+        code_verifier: sessionStorage.getItem('sp-verifier') || '' });
+    } catch (e) { alert('Spotifyへの接続に失敗しました。クライアントIDと登録したURLを確認してください。'); }
+  }
+  async function token() {
+    if (!cfg.refresh) return null;
+    if (!cfg.access || Date.now() > cfg.expires) {
+      try { await tokenRequest({ grant_type: 'refresh_token', refresh_token: cfg.refresh }); }
+      catch { Sp.logout(); return null; }
+    }
+    return cfg.access;
+  }
+  Sp.token = token;
+
+  async function api(method, path, body) {
+    const t = await token(); if (!t) throw new Error('not logged in');
+    const r = await fetch('https://api.spotify.com/v1' + path, { method,
+      headers: { Authorization: 'Bearer ' + t, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 204) return null;
+    const txt = await r.text();
+    if (!r.ok) throw new Error(`Spotify ${r.status}: ${txt.slice(0, 120)}`);
+    return txt ? JSON.parse(txt) : null;
+  }
+
+  // ---- 曲の検索 ----
+  Sp.search = async function (q) {
+    const j = await api('GET', '/search?' + new URLSearchParams({ q, type: 'track', limit: '10', market: 'from_token' }));
+    return (j.tracks?.items || []).map(t => ({
+      name: t.name, artist: t.artists.map(a => a.name).join('、'), uri: t.uri,
+      img: (t.album.images.at(-2) || t.album.images[0] || {}).url || '' }));
+  };
+
+  // ---- 再生する端末の一覧（このPC／スマホのSpotifyアプリなど） ----
+  Sp.devices = async function () { return (await api('GET', '/me/player/devices')).devices || []; };
+
+  // ---- 再生・一時停止 ----
+  Sp.play = async function (uri) {   // 曲の最初から再生
+    if (Sp.player) { try { await Sp.player.activateElement(); } catch {} }
+    await api('PUT', '/me/player/play?device_id=' + encodeURIComponent(Sp.deviceId || ''), { uris: [uri], position_ms: 0 });
+    Sp.playing = true; Sp.onChange();
+  };
+  Sp.pause = async function () {
+    if (!Sp.playing) return;
+    Sp.playing = false; Sp.onChange();
+    try { await api('PUT', '/me/player/pause?device_id=' + encodeURIComponent(Sp.deviceId || '')); } catch {}
+  };
+  Sp.resume = async function () {    // 止めた所から続きを再生
+    await api('PUT', '/me/player/play?device_id=' + encodeURIComponent(Sp.deviceId || ''));
+    Sp.playing = true; Sp.onChange();
+  };
+
+  // ---- このブラウザをSpotifyの再生端末にする（PC/Macのブラウザのみ） ----
+  window.onSpotifyWebPlaybackSDKReady = () => {
+    if (!cfg.refresh) return;
+    const player = new Spotify.Player({ name: 'イントロクイズ', volume: 0.9,
+      getOAuthToken: cb => token().then(t => t && cb(t)) });
+    player.addListener('ready', ({ device_id }) => { Sp.sdkDeviceId = device_id; Sp.ready = true; Sp.onChange(); });
+    player.addListener('not_ready', () => { Sp.ready = false; Sp.onChange(); });
+    player.addListener('player_state_changed', s => { if (s) { Sp.playing = !s.paused; Sp.onChange(); } });
+    player.connect();
+    Sp.player = player;
+  };
+
+  Sp.init = async function () {
+    await handleRedirect();
+    if (cfg.refresh) {
+      const s = document.createElement('script');
+      s.src = 'https://sdk.scdn.co/spotify-player.js';
+      document.head.appendChild(s);
+    }
+    Sp.onChange();
+  };
+  window.Sp = Sp;
+})();
