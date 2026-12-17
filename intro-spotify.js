@@ -81,6 +81,29 @@
       img: (t.album.images.at(-2) || t.album.images[0] || {}).url || '' }));
   };
 
+  // ---- プレイリストの曲をすべて取得（URLでもIDでも可） ----
+  Sp.playlist = async function (urlOrId) {
+    const id = (String(urlOrId).match(/playlist[/:]([A-Za-z0-9]+)/) || [, String(urlOrId).trim()])[1];
+    const out = [];
+    let path = `/playlists/${id}/items?limit=50&market=from_token`, triedOld = false;
+    while (path && out.length < 500) {
+      let j;
+      try { j = await api('GET', path); }
+      catch (e) {   // 古い呼び方（/tracks）しか使えない場合に備える
+        if (triedOld || out.length) throw e;
+        triedOld = true; path = `/playlists/${id}/tracks?limit=50&market=from_token`; continue;
+      }
+      (j.items || []).forEach(it => {
+        const t = it.item || it.track;
+        if (t && t.type === 'track' && t.uri && !t.is_local) out.push({
+          name: t.name, artist: t.artists.map(a => a.name).join('、'), uri: t.uri,
+          img: (t.album.images.at(-2) || t.album.images[0] || {}).url || '' });
+      });
+      path = j.next ? j.next.replace('https://api.spotify.com/v1', '') : null;
+    }
+    return out;
+  };
+
   // ---- 再生する端末の一覧（このPC／スマホのSpotifyアプリなど） ----
   Sp.devices = async function () { return (await api('GET', '/me/player/devices')).devices || []; };
 
