@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>イントロクイズ — 先生用</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+:root {
+  --bg:#0d0d0f; --surface:#18181c; --border:#2a2a32;
+  --accent:#f5c518; --text:#f0f0f0; --sub:#888;
+  --ok:#2dc653; --ng:#e63946;
+  --font:'Hiragino Sans','Noto Sans JP',system-ui,sans-serif;
+}
+body { background:var(--bg); color:var(--text); font-family:var(--font); min-height:100dvh; display:flex; flex-direction:column; }
+header { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid var(--border); }
+header h1 { font-size:17px; font-weight:800; color:var(--accent); }
+.hdr-right { display:flex; align-items:center; gap:12px; }
+.tool-btn { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-family:var(--font); font-size:13px; font-weight:700; cursor:pointer; }
+.conn-dot { width:10px; height:10px; border-radius:50%; background:#444; }
+.conn-dot.on { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+main { flex:1; display:grid; grid-template-columns:1fr 300px; gap:16px; padding:16px; min-height:0; }
+@media (max-width:820px) { main { grid-template-columns:1fr; } }
+.panel { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:16px; }
+.q-head { display:flex; align-items:baseline; justify-content:space-between; }
+.q-no { font-size:15px; color:var(--sub); font-weight:700; }
+.q-no b { font-size:30px; color:var(--text); margin-right:2px; }
+.q-nav { display:flex; gap:6px; }
+.phase { text-align:center; font-size:20px; font-weight:800; margin:14px 0 6px; color:var(--sub); }
+.phase.open { color:var(--ok); }
+.answerer { text-align:center; min-height:130px; display:flex; flex-direction:column; align-items:center; justify-content:center; border-radius:14px; background:#111114; margin:8px 0 12px; padding:12px; }
+.answerer .lbl { font-size:13px; color:var(--sub); margin-bottom:6px; }
+.answerer .nm { font-size:44px; font-weight:900; animation:pop .3s cubic-bezier(.34,1.56,.64,1); }
+.answerer .hint { font-size:15px; color:var(--sub); line-height:1.7; }
+@keyframes pop { from{transform:scale(.5);opacity:0} to{transform:scale(1);opacity:1} }
+.order { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-bottom:12px; min-height:30px; }
+.chip { font-size:13px; font-weight:700; padding:5px 10px; border-radius:20px; background:#222228; display:flex; align-items:center; gap:6px; }
+.chip.wrong { text-decoration:line-through; opacity:.45; }
+.chip .dot { width:8px; height:8px; border-radius:50%; }
+.judge { display:flex; gap:12px; margin-bottom:12px; }
+.big { flex:1; padding:18px; border:none; border-radius:14px; font-family:var(--font); font-size:22px; font-weight:900; cursor:pointer; }
+.big:disabled { opacity:.3; pointer-events:none; }
+.b-ok { background:var(--ok); color:#000; }
+.b-ng { background:var(--ng); color:#fff; }
+.b-open { background:var(--accent); color:#000; }
+.b-next { background:#2a2a32; color:var(--text); }
+.song { border-top:1px solid var(--border); padding-top:12px; margin-top:4px; text-align:center; }
+.song .ttl { font-size:13px; color:var(--sub); margin-bottom:6px; }
+.song .ans { font-size:24px; font-weight:800; }
+.song .ans.hide { color:#444; }
+.score h2 { font-size:13px; color:var(--sub); margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; }
+.row { display:flex; align-items:center; gap:8px; padding:9px 4px; border-bottom:1px solid var(--border); }
+.row .rk { width:28px; font-weight:900; color:var(--accent); }
+.row .n { flex:1; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.row .n.off { color:#555; }
+.row .pt { font-size:22px; font-weight:900; min-width:34px; text-align:right; }
+.sm { background:#222228; border:none; color:var(--text); border-radius:8px; width:28px; height:28px; font-size:16px; cursor:pointer; }
+.empty { color:var(--sub); font-size:13px; line-height:1.8; padding:10px 0; }
+dialog { margin:auto; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:16px; padding:18px; width:min(560px,92vw); }
+dialog::backdrop { background:rgba(0,0,0,.6); }
+dialog h3 { font-size:16px; margin-bottom:6px; }
+dialog p { font-size:13px; color:var(--sub); margin-bottom:10px; line-height:1.6; }
+textarea { width:100%; height:240px; background:#111114; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px; font-size:15px; font-family:var(--font); line-height:1.6; }
+.dlg-btns { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎵 イントロクイズ</h1>
+  <div class="hdr-right">
+    <button class="tool-btn" id="list-btn">曲リスト</button>
+    <div class="conn-dot" id="conn-dot"></div>
+  </div>
+</header>
+<main>
+  <section class="panel">
+    <div class="q-head">
+      <div class="q-no">第<b id="q-no">1</b>問 <span id="q-total"></span></div>
+      <div class="q-nav">
+        <button class="tool-btn" id="prev-btn">◀ 前</button>
+        <button class="tool-btn" id="next-q-btn">次 ▶</button>
+      </div>
+    </div>
+    <div class="phase" id="phase">待機中</div>
+    <div class="answerer" id="answerer"></div>
+    <div class="order" id="order"></div>
+    <div class="judge">
+      <button class="big b-ok" id="ok-btn">○ 正解</button>
+      <button class="big b-ng" id="ng-btn">× 不正解</button>
+    </div>
+    <div class="judge">
+      <button class="big b-open" id="open-btn">受付スタート ▶</button>
+      <button class="big b-next" id="next-btn">次の問題へ</button>
+    </div>
+    <div class="song">
+      <div class="ttl">正解の曲 <button class="tool-btn" id="reveal-btn" style="padding:4px 10px;margin-left:6px">表示</button></div>
+      <div class="ans hide" id="song-ans">（曲リスト未登録）</div>
+    </div>
+  </section>
+  <aside class="panel score">
+    <h2>得点ランキング <button class="tool-btn" id="clear-btn" style="padding:4px 10px">得点リセット</button></h2>
+    <div id="score-list"></div>
+  </aside>
+</main>
+
+<dialog id="list-dlg">
+  <h3>曲リスト（正解）</h3>
+  <p>1行に1曲ずつ入力します（例：「パプリカ／Foorin」）。この端末にだけ保存され、生徒の画面には出ません。</p>
+  <textarea id="list-ta" placeholder="パプリカ／Foorin&#10;ドラえもんのうた"></textarea>
+  <div class="dlg-btns">
+    <button class="tool-btn" id="list-cancel">閉じる</button>
+    <button class="tool-btn" id="list-save" style="background:var(--accent);color:#000">保存</button>
+  </div>
+</dialog>
+
+<script>
+// ---- 保存データ（この端末のlocalStorage） ----
+const KEY = 'intro-quiz-v1';
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+}
+const saved = load();
+let songs = saved.songs || [];
+let scores = saved.scores || {};   // 名前 → 点数（再接続しても消えないよう名前で管理）
+let qIndex = saved.qIndex || 0;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ songs, scores, qIndex })); } catch {}
+}
+
+// ---- この問題の状態 ----
+let state = { phase:'waiting', players:{}, pressOrder:[] };
+let wrongIds = new Set();   // ×になった人
+let solved = false;         // ○が出たか
+let revealed = false;
+
+const $ = id => document.getElementById(id);
+const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+let ws;
+function connect() {
+  ws = new WebSocket(`${proto}://${location.host}`);
+  ws.addEventListener('open', () => { $('conn-dot').classList.add('on'); send({ type:'host' }); });
+  ws.addEventListener('close', () => { $('conn-dot').classList.remove('on'); setTimeout(connect, 2000); });
+  ws.addEventListener('message', e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'state') { state = msg.state; render(); }
+  });
+}
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+// 今答える人 = 押した順のうち、まだ×になっていない最初の人
+function currentAnswerer() {
+  if (solved) return null;
+  return state.pressOrder.find(p => !wrongIds.has(p.id)) || null;
+}
+
+function render() {
+  // 参加者を得点表に登録
+  Object.values(state.players).forEach(p => { if (!(p.name in scores)) scores[p.name] = 0; });
+
+  $('q-no').textContent = qIndex + 1;
+  $('q-total').textContent = songs.length ? `／ 全${songs.length}問` : '';
+  const isOpen = state.phase === 'open';
+  $('phase').textContent = solved ? '正解が出ました' : (isOpen ? '受付中 🟢（曲を流してください）' : '待機中');
+  $('phase').className = 'phase' + (isOpen && !solved ? ' open' : '');
+
+  const a = currentAnswerer();
+  if (a) {
+    $('answerer').innerHTML = `<div class="lbl">解答者</div><div class="nm" style="color:${a.color}">${esc(a.name)}</div>`;
+  } else if (solved) {
+    $('answerer').innerHTML = `<div class="hint">「次の問題へ」を押してください</div>`;
+  } else if (isOpen) {
+    $('answerer').innerHTML = `<div class="hint">ボタンが押されるのを待っています</div>`;
+  } else {
+    $('answerer').innerHTML = `<div class="hint">「受付スタート」を押してから<br>ミュージックで曲を流してください</div>`;
+  }
+
+  $('order').innerHTML = state.pressOrder.map((p, i) =>
+    `<span class="chip${wrongIds.has(p.id) ? ' wrong' : ''}"><span class="dot" style="background:${p.color}"></span>${i+1}. ${esc(p.name)}</span>`
+  ).join('');
+
+  $('ok-btn').disabled = !a;
+  $('ng-btn').disabled = !a;
+  $('open-btn').disabled = isOpen || solved;
+  $('prev-btn').disabled = qIndex === 0;
+
+  const song = songs[qIndex];
+  $('song-ans').textContent = song ? (revealed ? song : '？？？') : '（曲リスト未登録）';
+  $('song-ans').className = 'ans' + (song && !revealed ? ' hide' : '');
+  $('reveal-btn').textContent = revealed ? '隠す' : '表示';
+  $('reveal-btn').style.display = song ? '' : 'none';
+
+  renderScores();
+  save();
+}
+
+function renderScores() {
+  const online = new Set(Object.values(state.players).map(p => p.name));
+  const names = Object.keys(scores).sort((x, y) => scores[y] - scores[x]);
+  if (!names.length) {
+    $('score-list').innerHTML = `<div class="empty">生徒が参加するとここに出ます<br>生徒用：<b>${esc(location.origin)}/guest</b></div>`;
+    return;
+  }
+  let rank = 0, prev = null;
+  $('score-list').innerHTML = names.map((n, i) => {
+    if (scores[n] !== prev) { rank = i + 1; prev = scores[n]; }
+    return `<div class="row"><span class="rk">${rank}</span><span class="n${online.has(n) ? '' : ' off'}">${esc(n)}</span>
+      <button class="sm" data-n="${esc(n)}" data-d="-1">−</button><span class="pt">${scores[n]}</span><button class="sm" data-n="${esc(n)}" data-d="1">＋</button></div>`;
+  }).join('');
+}
+$('score-list').addEventListener('click', e => {
+  const b = e.target.closest('.sm'); if (!b) return;
+  scores[b.dataset.n] = (scores[b.dataset.n] || 0) + Number(b.dataset.d);
+  render();
+});
+
+function newQuestion() {
+  wrongIds = new Set(); solved = false; revealed = false;
+  send({ type:'reset' });
+  render();
+}
+
+$('open-btn').onclick = () => { wrongIds = new Set(); solved = false; send({ type:'open' }); };
+$('ok-btn').onclick = () => {
+  const a = currentAnswerer(); if (!a) return;
+  scores[a.name] = (scores[a.name] || 0) + 1;
+  solved = true; revealed = true;
+  send({ type:'reset' });   // 受付終了（ほかの人は押せなくなる）
+  render();
+};
+$('ng-btn').onclick = () => {
+  const a = currentAnswerer(); if (!a) return;
+  wrongIds.add(a.id);   // 次に押した人が解答者になる。まだ押していない人は引き続き押せる
+  render();
+};
+$('next-btn').onclick = () => { qIndex++; newQuestion(); };
+$('next-q-btn').onclick = () => { qIndex++; newQuestion(); };
+$('prev-btn').onclick = () => { if (qIndex > 0) qIndex--; newQuestion(); };
+$('reveal-btn').onclick = () => { revealed = !revealed; render(); };
+$('clear-btn').onclick = () => {
+  if (!confirm('得点をすべて0に戻し、第1問からやり直しますか？')) return;
+  scores = {}; qIndex = 0; newQuestion();
+};
+
+$('list-btn').onclick = () => { $('list-ta').value = songs.join('\n'); $('list-dlg').showModal(); };
+$('list-cancel').onclick = () => $('list-dlg').close();
+$('list-save').onclick = () => {
+  songs = $('list-ta').value.split('\n').map(s => s.trim()).filter(Boolean);
+  $('list-dlg').close(); render();
+};
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+render();
+connect();
+</script>
+</body>
+</html>

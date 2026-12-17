@@ -7,6 +7,8 @@ const server = http.createServer((req, res) => {
   let file = '';
   if (req.url === '/' || req.url === '/host') {
     file = path.join(__dirname, 'host.html');
+  } else if (req.url.startsWith('/intro')) {
+    file = path.join(__dirname, 'intro.html');
   } else if (req.url.startsWith('/guest')) {
     file = path.join(__dirname, 'guest.html');
   } else {
