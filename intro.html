@@ -26,7 +26,7 @@ body { font-family:var(--body); color:var(--ink); overflow:hidden; display:flex;
 .rays { position:fixed; inset:-60%; z-index:0; pointer-events:none; opacity:.35;
   background:repeating-conic-gradient(from 0deg, #fff6a8 0 9deg, transparent 9deg 22deg); animation:spin 60s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }
-body > *:not(.rays):not(dialog):not(.flash) { position:relative; z-index:1; }
+body > *:not(.rays):not(dialog):not(.flash):not(.result) { position:relative; z-index:1; }
 
 /* ヘッダー */
 header { display:flex; align-items:center; gap:16px; padding:16px 28px 6px; }
@@ -158,6 +158,26 @@ dialog code { background:#fff3b0; padding:2px 6px; border-radius:6px; color:var(
 .sec { font-weight:900; margin-top:14px; font-size:14px; }
 .dlg-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
 .state { font-weight:900; font-size:14px; margin:8px 0; }
+/* 結果発表 */
+.result { position:fixed; inset:0; z-index:40; display:none; flex-direction:column; align-items:center; justify-content:center; gap:3vh;
+  background:#ffd93d; background-image:repeating-conic-gradient(from 0deg at 50% 60%, #ffe98a 0 10deg, #ffd93d 10deg 20deg); }
+.result.show { display:flex; }
+.result .ttl { font-family:var(--disp); font-size:clamp(40px,7vw,110px); color:#fff; -webkit-text-stroke:5px var(--line); paint-order:stroke fill;
+  text-shadow:8px 8px 0 var(--line); animation:bounce 1.6s ease-in-out infinite; }
+.result .drum { font-family:var(--disp); font-size:clamp(28px,4vw,60px); animation:shake .12s linear infinite; }
+@keyframes shake { 50% { transform:translate(3px,-3px) rotate(2deg); } }
+.result .places { display:flex; gap:3vw; flex-wrap:wrap; justify-content:center; }
+.result .place { background:#fff; border:6px solid var(--line); border-radius:36px; box-shadow:12px 12px 0 var(--line);
+  padding:2.5vh 4vw; text-align:center; animation:pop .6s cubic-bezier(.34,1.8,.64,1) both; }
+.result .place .rk { font-family:var(--disp); font-size:clamp(30px,4.5vw,70px); color:var(--pink); -webkit-text-stroke:2px var(--line); paint-order:stroke fill; }
+.result .place .nm { font-family:var(--disp); font-size:clamp(44px,7vw,120px); line-height:1.2; }
+.result .place .pt { font-weight:900; font-size:clamp(20px,2.4vw,36px); color:var(--sub); }
+.result .place.first { background:var(--pink); } .result .place.first .nm, .result .place.first .pt { color:#fff; -webkit-text-stroke:4px var(--line); paint-order:stroke fill; }
+.result .place.first .rk { color:var(--yellow); }
+.result .ctl { position:absolute; bottom:3vh; display:flex; gap:12px; }
+.result .ctl .btn { flex:none; min-width:220px; padding:14px 26px; }
+body.screen .result .ctl { display:none; }
+
 /* 映す専用画面：操作ボタン類を隠す */
 body.screen .dock, body.screen .ibtn, body.screen .dot, body.screen #clear-btn { display:none; }
 body.screen main { padding-bottom:30px; }
@@ -172,6 +192,7 @@ body.screen main { padding-bottom:30px; }
   <div class="logo"><span class="c1">INTRO</span> <span class="c2">QUIZ</span> <span class="c3">♪</span></div>
   <div class="qpill">第 <span id="q-no">1</span> 問<small id="q-total"></small></div>
   <div class="spacer"></div>
+  <button class="ibtn t-only" id="final-btn">🏆 結果発表</button>
   <button class="ibtn t-only" id="peek-btn">👀 答え</button>
   <button class="ibtn t-only" id="screen-btn">📺 映す画面を開く</button>
   <button class="ibtn" id="prev-btn">◀</button>
@@ -203,6 +224,10 @@ body.screen main { padding-bottom:30px; }
 </div>
 
 <div class="flash" id="flash"><span id="flash-t">○</span></div>
+
+<div class="result" id="result"><div id="result-body"></div>
+  <div class="ctl"><button class="btn b-go" id="res-next">次へ ▶</button><button class="btn b-sub" id="res-close">閉じる</button></div>
+</div>
 
 <dialog id="list-dlg">
   <h3>🎵 曲リスト</h3>
@@ -285,12 +310,37 @@ function connect() {
 }
 const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 
+// ===== 効果音（音源ファイルを使わず、ブラウザで合成して鳴らす） =====
+const sfx = (() => {
+  let ac;
+  const ctx = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; };
+  function tone(freq, start, dur, type = 'square', vol = 0.18, endFreq) {
+    const a = ctx(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + start;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  return {
+    unlock: ctx,   // ボタン操作のときに音を出せる状態にしておく
+    buzz() { tone(1320, 0, 0.12, 'square', 0.16); tone(1760, 0.1, 0.35, 'square', 0.16); },          // ピコーン
+    ok()   { tone(1047, 0, 0.35, 'sine', 0.3); tone(784, 0.32, 0.6, 'sine', 0.3); },                 // ピンポーン
+    ng()   { tone(150, 0, 0.28, 'sawtooth', 0.22); tone(150, 0.33, 0.45, 'sawtooth', 0.22); },        // ブブー
+    drum(sec) {   // ドラムロール（だんだん大きく）
+      for (let t = 0; t < sec; t += 0.06) tone(90 + Math.random() * 40, t, 0.07, 'triangle', 0.08 + 0.25 * t / sec);
+      tone(70, sec, 0.5, 'sine', 0.5);   // ドン！
+    },
+    fanfare(delay = 0) { [523, 659, 784, 1047].forEach((f, i) => tone(f, delay + i * 0.13, i === 3 ? 0.9 : 0.18, 'square', 0.14)); },
+  };
+})();
+document.addEventListener('pointerdown', () => { if (!SCREEN) sfx.unlock(); }, { once: true });
+
 // 今答える人 = 押した順のうち、まだ×になっていない最初の人
 const answerer = () => solved ? null : (state.pressOrder.find(p => !wrongIds.has(p.id)) || null);
 
 function onState() {
   const a = answerer();
-  if (a && (!lastAnswerer || lastAnswerer.id !== a.id)) Sp.pause();   // ボタンが押されたら曲を止める
+  if (a && (!lastAnswerer || lastAnswerer.id !== a.id)) { Sp.pause(); if (!wrongIds.size || !lastAnswerer) sfx.buzz(); }   // ボタンが押されたら曲を止めて効果音
   lastAnswerer = a;
   render();
 }
@@ -383,12 +433,12 @@ $('ok-btn').onclick = () => {
   scores[a.name] = (scores[a.name] || 0) + 1;
   solved = true; winner = a.name;
   send({ type:'reset' });   // 受付終了（ほかの人は押せなくなる）
-  flash(true); render(); renderBoard(a.name);
+  sfx.ok(); flash(true); render(); renderBoard(a.name);
   if (song()?.uri) Sp.resume().catch(() => {});   // 正解の曲を続きから流す
 };
 $('ng-btn').onclick = async () => {
   const a = answerer(); if (!a) return;
-  wrongIds.add(a.id); flash(false);
+  wrongIds.add(a.id); sfx.ng(); flash(false);
   lastAnswerer = answerer();
   render();
   // 次に押した人がいなければ、曲を続きから流して受付を続ける
@@ -471,6 +521,40 @@ $('dev-reload').onclick = renderSp;
 $('sp-out').onclick = () => { if (confirm('Spotifyとの接続を解除しますか？')) { Sp.logout(); renderSp(); render(); } };
 
 $('peek-btn').onclick = () => { peekOn = !peekOn; render(); };
+
+// ===== 結果発表（1位 → 2位 → 3位と4位を同時） =====
+let resStep = 0, resTimer = null;
+function ranking() {   // 同点は同じ順位にする
+  const names = Object.keys(scores).sort((x, y) => scores[y] - scores[x]);
+  let rank = 0, prev = null;
+  return names.map((n, i) => { if (scores[n] !== prev) { rank = i + 1; prev = scores[n]; } return { name: n, pt: scores[n], rank }; });
+}
+const STEPS = [null, [1], [2], [3, 4]];   // 何回目の「次へ」でどの順位を出すか
+function showResult(html) {
+  $('result-body').innerHTML = html; $('result').classList.add('show');
+  if (bc && !SCREEN) bc.postMessage({ result: html });
+}
+function resultStep() {
+  clearTimeout(resTimer);
+  if (resStep === 0) { showResult('<div class="ttl">結果発表！</div>'); $('res-next').textContent = '1位 発表 ▶'; return; }
+  const ranks = STEPS[resStep]; if (!ranks) return;
+  const label = ranks.length > 1 ? '3位・4位は…' : `${ranks[0]}位は…`;
+  showResult(`<div class="ttl">${label}</div><div class="drum">🥁 ドゥルルルル…</div>`);
+  $('res-next').disabled = true;
+  sfx.drum(2.4);
+  resTimer = setTimeout(() => {
+    const hit = ranking().filter(r => ranks.includes(r.rank));
+    const cards = hit.length ? hit.map(r => `<div class="place${r.rank === 1 ? ' first' : ''}"><div class="rk">${r.rank === 1 ? '👑 ' : ''}${r.rank}位</div>
+      <div class="nm">${esc(r.name)}</div><div class="pt">${r.pt}点</div></div>`).join('') : '<div class="place"><div class="nm">該当なし</div></div>';
+    showResult(`<div class="ttl">${ranks.length > 1 ? '3位・4位' : ranks[0] + '位'}</div><div class="places">${cards}</div>`);
+    sfx.fanfare();
+    $('res-next').disabled = resStep >= STEPS.length - 1;
+    $('res-next').textContent = resStep === 1 ? '2位 発表 ▶' : resStep === 2 ? '3位・4位 発表 ▶' : 'おしまい';
+  }, 2400);
+}
+$('final-btn').onclick = () => { if (!confirm('結果発表を始めますか？')) return; sfx.unlock(); Sp.pause(); resStep = 0; $('res-next').disabled = false; resultStep(); };
+$('res-next').onclick = () => { resStep++; resultStep(); };
+$('res-close').onclick = () => { clearTimeout(resTimer); $('result').classList.remove('show'); bc && bc.postMessage({ result: null }); };
 $('screen-btn').onclick = () => window.open('/intro?screen=1', 'intro-screen', 'width=1280,height=720');
 
 if (SCREEN) {
@@ -479,6 +563,7 @@ if (SCREEN) {
   document.title = 'イントロクイズ（映す画面）';
   bc && (bc.onmessage = e => {
     const m = e.data; if (m.hello) return;
+    if ('result' in m) { if (m.result) { $('result-body').innerHTML = m.result; $('result').classList.add('show'); } else $('result').classList.remove('show'); return; }
     $('status').textContent = m.status; $('status').className = m.cls;
     $('center').innerHTML = m.center; $('order').innerHTML = m.order; $('rows').innerHTML = m.rows;
     $('q-no').textContent = m.qno; $('q-total').textContent = m.qtotal;
