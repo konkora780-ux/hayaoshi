@@ -168,6 +168,17 @@ dialog code { background:#fff3b0; padding:2px 6px; border-radius:6px; color:var(
 .rules li { font-weight:900; font-size:clamp(20px,2.4vw,38px); line-height:1.6; margin-left:1.2em; }
 .rules li b { color:var(--pink); }
 
+.timeup { margin-top:20px; font-family:var(--disp); font-size:clamp(34px,4vw,64px); color:#fff; background:var(--ok);
+  padding:6px 30px; border-radius:999px; border:5px solid var(--line); box-shadow:6px 6px 0 var(--line); animation:pop .4s cubic-bezier(.34,1.8,.64,1); }
+/* 参加QR */
+.join { display:flex; align-items:center; gap:clamp(20px,3vw,50px); text-align:left; }
+.join .qr { background:#fff; padding:14px; border:6px solid var(--line); border-radius:24px; box-shadow:10px 10px 0 var(--line); }
+.join .qr svg { display:block; width:clamp(200px,28vh,340px); height:auto; }
+.join .t { font-family:var(--disp); font-size:clamp(30px,3.6vw,58px); line-height:1.3; }
+.join .u { font-weight:900; font-size:clamp(14px,1.4vw,22px); color:var(--sub); margin-top:10px; word-break:break-all; }
+.join .n { display:inline-block; margin-top:16px; font-family:var(--disp); font-size:clamp(20px,2vw,32px); background:var(--yellow);
+  padding:6px 20px; border-radius:999px; border:4px solid var(--line); box-shadow:4px 4px 0 var(--line); }
+
 /* 結果発表 */
 .result { position:fixed; inset:0; z-index:40; display:none; flex-direction:column; align-items:center; justify-content:center; gap:3vh;
   background:#ffd93d; background-image:repeating-conic-gradient(from 0deg at 50% 60%, #ffe98a 0 10deg, #ffd93d 10deg 20deg); }
@@ -203,6 +214,7 @@ body.screen main { padding-bottom:30px; }
   <div class="qpill">第 <span id="q-no">1</span> 問<small id="q-total"></small></div>
   <div class="spacer"></div>
   <button class="ibtn t-only" id="final-btn">🏆 結果発表</button>
+  <button class="ibtn t-only" id="join-btn">📱 参加QR</button>
   <button class="ibtn t-only" id="hide-btn">🙈 順位を隠す</button>
   <button class="ibtn t-only" id="rules-btn">📢 ルール説明</button>
   <button class="ibtn t-only" id="peek-btn">👀 答え</button>
@@ -282,6 +294,7 @@ body.screen main { padding-bottom:30px; }
   <div class="dlg-foot"><button class="ibtn" id="sp-out">接続を解除</button><button class="ibtn" id="sp-close">閉じる</button></div>
 </dialog>
 
+<script src="/qrcode.js"></script>
 <script src="/intro-spotify.js"></script>
 <script>
 // ===== 保存データ（この端末のlocalStorage） =====
@@ -304,6 +317,7 @@ const SCREEN = new URLSearchParams(location.search).has('screen');
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('intro-quiz') : null;
 let peekOn = false;
 let rankHidden = false;   // 映す画面のランキングを隠すか
+let joinMode = !SCREEN;   // 最初は参加用QRを映す
 function broadcast(extra) {
   if (!bc || SCREEN) return;
   const center = $('center').cloneNode(true);
@@ -344,6 +358,7 @@ const sfx = (() => {
       for (let t = 0; t < sec; t += 0.06) tone(90 + Math.random() * 40, t, 0.07, 'triangle', 0.08 + 0.25 * t / sec);
       tone(70, sec, 0.5, 'sine', 0.5);   // ドン！
     },
+    timeup() { tone(330, 0, 0.6, 'square', 0.2, 220); },
     tick(hurry) { tone(hurry ? 1200 : 900, 0, 0.08, 'square', 0.12); },
     fanfare(delay = 0) { [523, 659, 784, 1047].forEach((f, i) => tone(f, delay + i * 0.13, i === 3 ? 0.9 : 0.18, 'square', 0.14)); },
   };
@@ -363,8 +378,9 @@ function syncCd() {   // 解答者が変わったらカウントダウンを始�
   stopCd(); cdFor = a.id; cdLeft = CD_SEC;
   cdTimer = setInterval(() => {
     cdLeft--;
-    if (cdLeft > 0) { sfx.tick(cdLeft <= 3); render(); }
-    else { stopCd(); $('ng-btn').onclick(); }   // 時間切れは自動で×
+    if (cdLeft > 0) { sfx.tick(cdLeft <= 3); }
+    else { clearInterval(cdTimer); cdTimer = null; sfx.timeup(); }   // 時間切れ：表示と音だけ。判定は先生が○×で行う
+    render();
   }, 1000);
 }
 function onState() {
@@ -383,7 +399,14 @@ function render() {
   $('q-total').textContent = songs.length ? `/ ${songs.length}` : '';
 
   let st = 'STAND BY', cls = '', html;
-  if (solved) {
+  if (joinMode) {
+    st = 'ENTRY'; cls = 'live';
+    const url = location.origin + '/guest';
+    let svg = '';
+    try { const q = qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); } catch {}
+    html = `<div class="join"><div class="qr">${svg}</div><div><div class="t">スマホで読み取って<br>参加しよう！</div>
+      <div class="u">${esc(url)}</div><div class="n">参加 ${Object.keys(state.players).length}人</div></div></div>`;
+  } else if (solved) {
     st = '正解！'; cls = 'win';
     html = `<div class="reveal">${s?.img ? `<img src="${esc(s.img)}" alt="">` : ''}<div>
       <div class="t">${esc(s ? s.name : '正解！')}</div>${s?.artist ? `<div class="a">${esc(s.artist)}</div>` : ''}
@@ -391,7 +414,7 @@ function render() {
   } else if (a) {
     st = 'ANSWER'; cls = 'ans';
     html = `<div class="ring" style="--c:${a.color}"><div class="lab">解答者</div><div class="nm">${esc(a.name)}</div></div>
-      ${cdFor === a.id ? `<div class="cd${cdLeft <= 3 ? ' hurry' : ''}">${cdLeft}</div>` : ''}`;
+      ${cdFor === a.id ? (cdLeft > 0 ? `<div class="cd${cdLeft <= 3 ? ' hurry' : ''}">${cdLeft}</div>` : '<div class="timeup">時間切れ！</div>') : ''}`;
   } else if (isOpen) {
     st = '♪ NOW PLAYING'; cls = 'live';
     html = `<div class="eq${Sp.playing || !s?.uri ? '' : ' paused'}">${'<i></i>'.repeat(9)}</div>
@@ -407,7 +430,9 @@ function render() {
     `<span class="chip${wrongIds.has(p.id) ? ' wrong' : ''}" style="--c:${p.color}"><b>${i + 1}</b>${esc(p.name)}</span>`).join('');
 
   $('ok-btn').disabled = $('ng-btn').disabled = !a;
-  $('open-btn').disabled = isOpen || solved;
+  $('open-btn').disabled = !joinMode && (isOpen || solved);
+  $('open-btn').textContent = joinMode ? '問題へ進む ▶' : '▶ スタート';
+  $('join-btn').textContent = joinMode ? '📱 QRを閉じる' : '📱 参加QR';
   $('pp-btn').disabled = !s?.uri || !Sp.loggedIn;
   $('pp-btn').textContent = Sp.playing ? '⏸ 曲' : '▶ 曲';
   $('prev-btn').disabled = qIndex === 0;
@@ -454,6 +479,7 @@ function newQuestion() {
   Sp.pause(); send({ type:'reset' }); render();
 }
 $('open-btn').onclick = async () => {
+  if (joinMode) { joinMode = false; render(); return; }   // QR画面から問題へ
   wrongIds = new Set(); solved = false; winner = null; lastAnswerer = null;
   send({ type:'open' });
   const s = song();
@@ -553,6 +579,7 @@ $('dev-reload').onclick = renderSp;
 $('sp-out').onclick = () => { if (confirm('Spotifyとの接続を解除しますか？')) { Sp.logout(); renderSp(); render(); } };
 
 $('peek-btn').onclick = () => { peekOn = !peekOn; render(); };
+$('join-btn').onclick = () => { joinMode = !joinMode; render(); };
 $('hide-btn').onclick = () => { rankHidden = !rankHidden; $('hide-btn').textContent = rankHidden ? '👀 順位を映す' : '🙈 順位を隠す'; render(); };
 
 // ===== 結果発表（1位 → 2位 → 3位と4位を同時） =====

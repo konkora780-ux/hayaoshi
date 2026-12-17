@@ -5,8 +5,8 @@ const { WebSocketServer } = require('ws');
 
 const server = http.createServer((req, res) => {
   let file = '';
-  if (req.url === '/intro-spotify.js') {
-    fs.readFile(path.join(__dirname, 'intro-spotify.js'), (err, data) => {
+  if (req.url === '/intro-spotify.js' || req.url === '/qrcode.js') {
+    fs.readFile(path.join(__dirname, req.url.slice(1)), (err, data) => {
       if (err) { res.writeHead(500); res.end('Error'); return; }
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
       res.end(data);
