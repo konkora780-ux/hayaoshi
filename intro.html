@@ -263,6 +263,12 @@ body.screen main { padding-bottom:30px; }
 <dialog id="list-dlg">
   <h3>🎵 曲リスト</h3>
   <p>出題する順に並びます。この端末にだけ保存され、生徒の画面には出ません。</p>
+  <div class="sec">ゲームの設定</div>
+  <div class="field" style="align-items:center"><span style="font-weight:900;white-space:nowrap">出題する問題数</span>
+    <input id="q-limit" type="number" min="1" inputmode="numeric" placeholder="空欄なら曲リストの全部" style="max-width:240px"><span style="font-weight:900">問</span></div>
+  <div class="field" style="align-items:center;font-weight:900"><span style="white-space:nowrap">ボーナス問題：最後の</span>
+    <select id="bonus-n" style="flex:0 0 110px"><option value="0">なし</option><option value="1">1問</option><option value="2">2問</option><option value="3">3問</option><option value="4">4問</option><option value="5">5問</option></select>
+    <span>を</span><select id="bonus-pt" style="flex:0 0 100px"><option value="2">2点</option><option value="3">3点</option><option value="5">5点</option></select><span>にする</span></div>
   <div id="sp-search-area">
     <div class="sec">Spotifyで検索して追加</div>
     <div class="field"><input id="sq" placeholder="曲名やアーティスト名"><button class="ibtn" id="sq-btn">検索</button></div>
@@ -311,7 +317,15 @@ let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } cat
 let songs = (saved.songs || []).map(s => typeof s === 'string' ? { name: s } : s);  // 旧形式（文字だけ）も読み込む
 let scores = saved.scores || {};   // 名前 → 点数（再接続しても消えないよう名前で管理）
 let qIndex = saved.qIndex || 0;
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ songs, scores, qIndex })); } catch {} };
+let qLimit = saved.qLimit || 0;              // 出題する問題数（0なら曲リストの全部）
+let bonusN = saved.bonusN || 0;              // 最後の何問をボーナスにするか（0ならなし）
+let bonusPt = saved.bonusPt || 2;            // ボーナス問題の点数
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ songs, scores, qIndex, qLimit, bonusN, bonusPt })); } catch {} };
+const totalQ = () => qLimit ? (songs.length ? Math.min(qLimit, songs.length) : qLimit) : songs.length;   // 全部で何問か
+const isLastQ = () => totalQ() > 0 && qIndex + 1 === totalQ();
+const isOver = () => totalQ() > 0 && qIndex + 1 >= totalQ();
+const isBonus = () => bonusN > 0 && totalQ() > 0 && qIndex >= totalQ() - bonusN && qIndex < totalQ();
+const pointNow = () => isBonus() ? bonusPt : 1;   // 今の問題の点数
 
 // ===== この問題の状態 =====
 let state = { phase:'waiting', players:{}, pressOrder:[] };
@@ -446,6 +460,7 @@ const sfx = (() => {
 document.addEventListener('pointerdown', () => { if (!SCREEN) sfx.unlock(); }, { once: true });
 
 // 今答える人 = 押した順のうち、まだ×になっていない最初の人
+let winPt = 1;
 let testMode = false, testCount = 0;   // ボタンテスト中か
 const answerer = () => (solved || testMode) ? null : (state.pressOrder.find(p => !wrongIds.has(p.id)) || null);
 
@@ -481,9 +496,9 @@ function render() {
   Object.values(state.players).forEach(p => { if (!(p.name in scores)) scores[p.name] = 0; });
   const isOpen = state.phase === 'open', a = answerer(), s = song();
   $('q-no').textContent = qIndex + 1;
-  $('q-total').textContent = songs.length ? `/ ${songs.length}` : '';
+  $('q-total').textContent = (totalQ() ? `/ ${totalQ()}${isLastQ() ? ' ラスト！' : ''}` : '') + (isBonus() ? ` ★${bonusPt}点` : '');
 
-  let st = 'STAND BY', cls = '', html;
+  let st = isBonus() ? `BONUS ★ ${bonusPt}点` : 'STAND BY', cls = '', html;
   if (testMode) {
     st = 'BUTTON TEST'; cls = 'ans';
     const pressed = new Set(state.pressOrder.map(p => p.id));
@@ -504,7 +519,7 @@ function render() {
     st = '正解！'; cls = 'win';
     html = `<div class="reveal">${s?.img ? `<img src="${esc(s.img)}" alt="">` : ''}<div>
       <div class="t">${esc(s ? s.name : '正解！')}</div>${s?.artist ? `<div class="a">${esc(s.artist)}</div>` : ''}
-      ${winner ? `<div class="who">○ ${esc(winner)} ＋1</div>` : ''}</div></div>`;
+      ${winner ? `<div class="who">○ ${esc(winner)} ＋${winPt}</div>` : ''}</div></div>`;
   } else if (a) {
     st = 'ANSWER'; cls = 'ans';
     html = `<div class="ring" style="--c:${a.color}"><div class="lab">解答者</div><div class="nm">${esc(a.name)}</div></div>
@@ -531,6 +546,8 @@ function render() {
   $('pp-btn').disabled = !s?.uri || !Sp.loggedIn;
   $('pp-btn').textContent = Sp.playing ? '⏸ 曲' : '▶ 曲';
   $('prev-btn').disabled = qIndex === 0;
+  $('next-btn').disabled = $('skip-btn').disabled = isOver();
+  $('next-btn').textContent = isOver() ? '🏁 全問終了' : '次の問題 ▶';
   $('sp-btn').textContent = Sp.loggedIn ? (Sp.ready || Sp.deviceId ? 'Spotify ✓' : 'Spotify …') : 'Spotify';
   $('peek').hidden = !peekOn || !s;
   $('peek').textContent = s ? `答え：${s.name}${s.artist ? '／' + s.artist : ''}` : '';
@@ -589,7 +606,8 @@ $('open-btn').onclick = async () => {
 };
 $('ok-btn').onclick = () => {
   const a = answerer(); if (!a) return;
-  scores[a.name] = (scores[a.name] || 0) + 1;
+  winPt = pointNow();
+  scores[a.name] = (scores[a.name] || 0) + winPt;
   solved = true; winner = a.name; stopCd();
   send({ type:'reset' });   // 受付終了（ほかの人は押せなくなる）
   sfx.ok(); flash(true); render(); renderBoard(a.name);
@@ -605,8 +623,8 @@ $('ng-btn').onclick = async () => {
   if (!lastAnswerer && song()?.uri && Sp.loggedIn) { try { await Sp.resume(); } catch (e) { spErr(e); } }
 };
 $('pp-btn').onclick = () => (Sp.playing ? Sp.pause() : Sp.resume()).catch(spErr);
-$('next-btn').onclick = () => { qIndex++; newQuestion(); };
-$('skip-btn').onclick = () => { qIndex++; newQuestion(); };
+$('next-btn').onclick = () => { if (isOver()) return; qIndex++; newQuestion(); };
+$('skip-btn').onclick = () => { if (isOver()) return; qIndex++; newQuestion(); };
 $('prev-btn').onclick = () => { if (qIndex > 0) qIndex--; newQuestion(); };
 
 // ===== 曲リスト =====
@@ -668,7 +686,11 @@ async function addRandom(url) {
   renderList(); render();
 }
 $('manual-btn').onclick =() => { const v = $('manual').value.trim(); if (!v) return; songs.push({ name: v }); $('manual').value = ''; renderList(); render(); };
-$('list-btn').onclick = () => { renderList(); $('list-dlg').showModal(); };
+$('q-limit').onchange = () => { const v = parseInt($('q-limit').value, 10); qLimit = v > 0 ? v : 0; $('q-limit').value = qLimit || ''; render(); };
+$('bonus-n').onchange = () => { bonusN = +$('bonus-n').value; render(); };
+$('bonus-pt').onchange = () => { bonusPt = +$('bonus-pt').value; render(); };
+$('list-btn').onclick = () => {
+  $('q-limit').value = qLimit || ''; $('bonus-n').value = bonusN; $('bonus-pt').value = bonusPt; renderList(); $('list-dlg').showModal(); };
 $('list-close').onclick = () => $('list-dlg').close();
 
 // ===== Spotify 設定 =====
@@ -744,12 +766,15 @@ const RULES = [
   'まだ押していない人は、続けてボタンを押せます',
   '最後に <b>結果発表</b> があります！',
 ];
+const rulesNow = () => bonusN > 0
+  ? RULES.slice(0, 4).concat([`最後の <b>${bonusN}問</b> はボーナス！ 正解で <b>${bonusPt}点</b>`], RULES.slice(4))
+  : RULES;
 $('rules-btn').onclick = () => {
-  showResult(`<div class="ttl">ルール説明</div><ol class="rules">${RULES.map(r => `<li>${r}</li>`).join('')}</ol>`);
+  showResult(`<div class="ttl">ルール説明</div><ol class="rules">${rulesNow().map(r => `<li>${r}</li>`).join('')}</ol>`);
   $('res-next').style.display = 'none';
   if ('speechSynthesis' in window) {
     speechSynthesis.cancel();
-    const text = 'イントロクイズのルールを説明します。' + RULES.map(r => r.replace(/<[^>]+>/g, '').replace(/ /g, '')).join('。') + '。それでは、がんばってください！';
+    const text = 'イントロクイズのルールを説明します。' + rulesNow().map(r => r.replace(/<[^>]+>/g, '').replace(/ /g, '')).join('。') + '。それでは、がんばってください！';
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ja-JP'; u.rate = 1.0;
     const v = speechSynthesis.getVoices().find(v => v.lang.startsWith('ja')); if (v) u.voice = v;
