@@ -39,6 +39,7 @@ let state = {
 
 const COLORS = ['#e63946','#457b9d','#2dc653','#f4a261','#9b5de5','#f15bb5'];
 let colorIdx = 0;
+const sockets = {};   // 参加者ID → 接続（強制退出で使う）
 
 function broadcast(msg) {
   const str = JSON.stringify(msg);
@@ -62,6 +63,7 @@ wss.on('connection', (ws) => {
       const color = COLORS[colorIdx % COLORS.length];
       colorIdx++;
       state.players[playerId] = { name: msg.name, color };
+      sockets[playerId] = ws;
       ws.send(JSON.stringify({ type: 'joined', id: playerId, color }));
       broadcastState();
     } else if (msg.type === 'host') {
@@ -83,11 +85,19 @@ wss.on('connection', (ws) => {
       broadcastState();
     } else if (msg.type === 'kick') {
       delete state.players[msg.id];
+      state.pressOrder = state.pressOrder.filter(p => p.id !== msg.id);
+      const s = sockets[msg.id];
+      if (s) {   // 退出させた人の画面に知らせて、接続を切る
+        try { s.send(JSON.stringify({ type: 'kicked' })); } catch {}
+        setTimeout(() => { try { s.close(); } catch {} }, 300);
+        delete sockets[msg.id];
+      }
       broadcastState();
     }
   });
 
   ws.on('close', () => {
+    if (playerId && sockets[playerId] === ws) delete sockets[playerId];
     if (playerId && playerId !== '__host__' && state.players[playerId]) {
       delete state.players[playerId];
       broadcastState();

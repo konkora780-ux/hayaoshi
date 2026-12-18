@@ -70,7 +70,7 @@
     if (r.status === 204) return null;
     const txt = await r.text();
     if (!r.ok) throw new Error(`Spotify ${r.status}: ${txt.slice(0, 120)}`);
-    return txt ? JSON.parse(txt) : null;
+    try { return txt ? JSON.parse(txt) : null; } catch { return null; }   // 再生などの操作はJSONでない返事が来ることがある
   }
 
   // ---- 曲の検索 ----

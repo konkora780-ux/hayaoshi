@@ -73,7 +73,7 @@ body { background:var(--bg); color:var(--text); font-family:var(--font); min-hei
 </div>
 <script>
 const MEDALS = ['🥇','🥈','🥉'];
-let myId = null, myColor = '#888', myName = '', hasPressed = false, ws = null;
+let myId = null, myColor = '#888', myName = '', hasPressed = false, ws = null, kicked = false;
 function genId() { return Math.random().toString(36).slice(2,10); }
 myId = sessionStorage.getItem('buzz-id') || genId();
 sessionStorage.setItem('buzz-id', myId);
@@ -91,12 +91,24 @@ function connect(onOpen) {
       document.getElementById('my-name-display').textContent = myName;
     }
     if (msg.type === 'state') renderState(msg.state);
+    if (msg.type === 'kicked') {   // 先生に退出させられた
+      kicked = true;
+      document.getElementById('game').classList.remove('active');
+      document.getElementById('join').classList.add('active');
+      const em = document.getElementById('err-msg');
+      em.textContent = '先生の操作で退出しました'; em.style.display = '';
+    }
   });
-  ws.addEventListener('close', () => { document.getElementById('err-msg').style.display = ''; });
+  ws.addEventListener('close', () => {
+    const em = document.getElementById('err-msg');
+    if (!kicked) em.textContent = 'サーバーに接続できません';
+    em.style.display = '';
+  });
 }
 document.getElementById('join-btn').addEventListener('click', doJoin);
 document.getElementById('name-input').addEventListener('keydown', e => { if(e.key==='Enter') doJoin(); });
 function doJoin() {
+  kicked = false; document.getElementById('err-msg').style.display = 'none';
   myName = document.getElementById('name-input').value.trim() || 'ゲスト';
   connect(() => ws.send(JSON.stringify({ type:'join', id:myId, name:myName })));
 }
