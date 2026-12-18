@@ -282,7 +282,7 @@ body.screen main { padding-bottom:30px; }
   </div>
   <div class="sec">曲名だけで追加（音はミュージックなどで流す）</div>
   <div class="field"><input id="manual" placeholder="例：パプリカ／Foorin"><button class="ibtn" id="manual-btn">追加</button></div>
-  <div class="sec">出題リスト <span id="cnt"></span> <button class="ibtn" id="shuffle-btn" style="margin-left:8px">🔀 シャッフル</button></div>
+  <div class="sec">出題リスト <span id="cnt"></span> <button class="ibtn" id="shuffle-btn" style="margin-left:8px">🔀 シャッフル</button> <button class="ibtn" id="clear-songs" style="margin-left:4px">🗑 全部消す</button></div>
   <div class="list" id="slist"></div>
   <div class="dlg-foot"><button class="ibtn" id="list-close">閉じる</button></div>
 </dialog>
@@ -638,6 +638,12 @@ function renderList() {
     || '<p>まだ曲がありません</p>';
 }
 // 出題リストを混ぜ直す（もう出題した曲はそのまま、今の問題から後ろだけを混ぜる）
+// 出題リストをまとめて消す（第1問に戻る。得点は消さない）
+$('clear-songs').onclick = () => {
+  if (!songs.length) return;
+  if (!confirm(`出題リストの${songs.length}曲をすべて消しますか？\n（得点は消えません。第1問に戻ります）`)) return;
+  songs = []; qIndex = 0; newQuestion(); renderList();
+};
 $('shuffle-btn').onclick = () => {
   const from = Math.min(qIndex, songs.length);
   const rest = songs.slice(from);
