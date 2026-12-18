@@ -274,8 +274,9 @@ body.screen main { padding-bottom:30px; }
     <div class="field"><input id="sq" placeholder="曲名やアーティスト名"><button class="ibtn" id="sq-btn">検索</button></div>
     <div class="list" id="sresults"></div>
     <div class="sec">プレイリストからランダムに出題</div>
+    <div class="field" style="align-items:center"><span style="font-weight:900;white-space:nowrap">入れる曲数</span>
+      <input id="pl-n" type="number" min="1" inputmode="numeric" placeholder="空欄なら全部" style="max-width:180px"><span style="font-weight:900">曲</span></div>
     <div class="field"><input id="pl-url" placeholder="プレイリストのURL（共有→リンクをコピー）">
-      <select id="pl-n" style="flex:0 0 90px"><option value="10">10曲</option><option value="20">20曲</option><option value="0">全部</option></select>
       <button class="ibtn" id="pl-btn">シャッフルして追加</button></div>
     <div class="field"><button class="ibtn" id="pl-liked">💜 お気に入りの曲からシャッフルして追加</button></div>
     <p id="pl-msg"></p>
@@ -685,7 +686,8 @@ async function addRandom(url) {
     return;
   }
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  const n = +$('pl-n').value || list.length;
+  const v = parseInt($('pl-n').value, 10);
+  const n = v > 0 ? v : list.length;   // 空欄（または0以下）なら全部
   const picked = list.slice(0, n);
   songs.push(...picked);
   $('pl-msg').textContent = `${list.length}曲の中から ${picked.length}曲をランダムに追加しました`;
