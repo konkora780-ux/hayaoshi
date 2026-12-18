@@ -348,27 +348,99 @@ const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 
 // ===== 効果音（音源ファイルを使わず、ブラウザで合成して鳴らす） =====
 const sfx = (() => {
-  let ac;
-  const ctx = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; };
-  function tone(freq, start, dur, type = 'square', vol = 0.18, endFreq) {
-    const a = ctx(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + start;
+  // 効果音はすべてブラウザの中で合成（音源ファイルなし）。音割れしないよう最後に圧縮（コンプレッサー）を通す
+  let ac, bus;
+  const noiseBufs = new WeakMap();
+  function mkBus(a) {
+    const c = a.createDynamicsCompressor();
+    c.threshold.value = -12; c.knee.value = 8; c.ratio.value = 5; c.attack.value = 0.003; c.release.value = 0.2;
+    const g = a.createGain(); g.gain.value = 1.0;
+    c.connect(g).connect(a.destination); return c;
+  }
+  const ctx = () => {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    if (!bus) bus = mkBus(ac);
+    return ac;
+  };
+  function noiseBuf(a) {   // ザーッという雑音（2秒分）を作っておく
+    if (noiseBufs.has(a)) return noiseBufs.get(a);
+    const b = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noiseBufs.set(a, b); return b;
+  }
+  // 1つの音（音の高さ・長さ・音色・大きさ）
+  function tone(a, out, t0, freq, start, dur, type, vol, endFreq, attack = 0.004) {
+    const o = a.createOscillator(), g = a.createGain(), t = t0 + start;
     o.type = type; o.frequency.setValueAtTime(freq, t);
     if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
   }
+  // 雑音を使った音（スネアやシンバル）
+  function noise(a, out, t0, start, dur, vol, ftype, freq, q = 1, attack = 0.002) {
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = t0 + start;
+    s.buffer = noiseBuf(a); f.type = ftype; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+  // 鐘のような澄んだ音（ピンポーン用）
+  function bell(a, out, t0, freq, start, dur, vol) {
+    [[1, 1], [2, 0.45], [3, 0.22], [4.2, 0.12]].forEach(([m, v]) => tone(a, out, t0, freq * m, start, dur / m ** 0.3, 'sine', vol * v, null, 0.006));
+    tone(a, out, t0, freq, start, dur * 0.6, 'triangle', vol * 0.35);
+  }
+  const B = {
+    buzz(a, o, t) {   // ピコーン！
+      tone(a, o, t, 1320, 0, 0.1, 'square', 0.35); tone(a, o, t, 2640, 0, 0.1, 'sine', 0.15);
+      tone(a, o, t, 1760, 0.09, 0.45, 'square', 0.35); tone(a, o, t, 3520, 0.09, 0.35, 'sine', 0.15);
+    },
+    ok(a, o, t) {   // ピンポーン！（高い鐘→低い鐘、最後にキラッ）
+      bell(a, o, t, 1318.5, 0, 0.9, 0.55); bell(a, o, t, 1046.5, 0.38, 1.6, 0.6);
+      [2093, 2637, 3136, 4186].forEach((f, i) => tone(a, o, t, f, 0.9 + i * 0.06, 0.4, 'sine', 0.12));
+    },
+    ng(a, o, t) {   // ブブーッ！（低く太いブザーを2回）
+      [0, 0.5].forEach((s, k) => {
+        const len = k ? 0.7 : 0.42;
+        [[110, 'sawtooth', 0.4], [113, 'square', 0.3], [55, 'square', 0.3], [220, 'sawtooth', 0.12]].forEach(([f, ty, v]) => tone(a, o, t, f, s, len, ty, v, null, 0.01));
+      });
+    },
+    drum(a, o, t, sec) {   // ドラムロール → ジャーン！
+      let x = 0;
+      while (x < sec) {   // スネアの連打（だんだん速く・大きく）
+        const p = x / sec, gap = 0.05 - 0.02 * p;
+        noise(a, o, t, x, 0.09, 0.12 + 0.55 * p * p, 'bandpass', 2200 + 800 * Math.random(), 0.9);
+        tone(a, o, t, 180 + 40 * Math.random(), x, 0.06, 'triangle', 0.05 + 0.15 * p);
+        x += gap;
+      }
+      for (let y = 0; y < sec; y += 0.12) tone(a, o, t, 65, y, 0.2, 'sine', 0.05 + 0.3 * (y / sec));   // 低い地鳴り
+      // ジャーン！（シンバル＋大太鼓＋ティンパニ）
+      noise(a, o, t, sec, 2.6, 0.9, 'highpass', 4500, 0.7);
+      noise(a, o, t, sec, 1.2, 0.6, 'bandpass', 1800, 0.6);
+      tone(a, o, t, 120, sec, 0.6, 'sine', 1.0, 40, 0.002);
+      tone(a, o, t, 98, sec, 1.6, 'triangle', 0.6, 70);
+    },
+    timeup(a, o, t) {   // 時間切れのブザー（下がる音）
+      tone(a, o, t, 440, 0, 0.9, 'sawtooth', 0.35, 180); tone(a, o, t, 445, 0, 0.9, 'square', 0.2, 182);
+    },
+    tick(a, o, t, hurry) { tone(a, o, t, hurry ? 1250 : 900, 0, 0.09, 'square', hurry ? 0.3 : 0.2); },
+    fanfare(a, o, t, delay = 0) {   // パッパッパッパーン！（ラッパ風の和音）
+      const notes = [[523, 0, 0.14], [659, 0.15, 0.14], [784, 0.3, 0.14], [1047, 0.45, 1.4]];
+      notes.forEach(([f, s, d]) => {
+        [[1, 'sawtooth', 0.3], [1.004, 'sawtooth', 0.25], [0.5, 'square', 0.15]].forEach(([m, ty, v]) => tone(a, o, t, f * m, delay + s, d, ty, v, null, 0.02));
+      });
+      [523, 659, 784].forEach(f => tone(a, o, t, f, delay + 0.45, 1.4, 'sawtooth', 0.16, null, 0.03));   // 最後は和音で厚く
+      noise(a, o, t, delay + 0.45, 1.8, 0.4, 'highpass', 6000, 0.7);
+    },
+  };
+  const run = (name, ...args) => { const a = ctx(); B[name](a, bus, a.currentTime + 0.02, ...args); };
   return {
     unlock: ctx,   // ボタン操作のときに音を出せる状態にしておく
-    buzz() { tone(1320, 0, 0.12, 'square', 0.16); tone(1760, 0.1, 0.35, 'square', 0.16); },          // ピコーン
-    ok()   { tone(1047, 0, 0.35, 'sine', 0.3); tone(784, 0.32, 0.6, 'sine', 0.3); },                 // ピンポーン
-    ng()   { tone(150, 0, 0.28, 'sawtooth', 0.22); tone(150, 0.33, 0.45, 'sawtooth', 0.22); },        // ブブー
-    drum(sec) {   // ドラムロール（だんだん大きく）
-      for (let t = 0; t < sec; t += 0.06) tone(90 + Math.random() * 40, t, 0.07, 'triangle', 0.08 + 0.25 * t / sec);
-      tone(70, sec, 0.5, 'sine', 0.5);   // ドン！
-    },
-    timeup() { tone(330, 0, 0.6, 'square', 0.2, 220); },
-    tick(hurry) { tone(hurry ? 1200 : 900, 0, 0.08, 'square', 0.12); },
-    fanfare(delay = 0) { [523, 659, 784, 1047].forEach((f, i) => tone(f, delay + i * 0.13, i === 3 ? 0.9 : 0.18, 'square', 0.14)); },
+    build: B,      // 音を書き出して確かめる用
+    buzz: () => run('buzz'), ok: () => run('ok'), ng: () => run('ng'),
+    drum: (sec) => run('drum', sec), timeup: () => run('timeup'),
+    tick: (h) => run('tick', h), fanfare: (d) => run('fanfare', d),
   };
 })();
 document.addEventListener('pointerdown', () => { if (!SCREEN) sfx.unlock(); }, { once: true });
@@ -640,14 +712,14 @@ function ranking() {   // 同点は同じ順位にする
   let rank = 0, prev = null;
   return names.map((n, i) => { if (scores[n] !== prev) { rank = i + 1; prev = scores[n]; } return { name: n, pt: scores[n], rank }; });
 }
-const STEPS = [null, [1], [2], [3, 4]];   // 何回目の「次へ」でどの順位を出すか
+const STEPS = [null, [3], [2], [1]];   // 何回目の「次へ」でどの順位を出すか（3位→2位→1位）
 function showResult(html) {
   $('result-body').innerHTML = html; $('result').classList.add('show');
   if (bc && !SCREEN) bc.postMessage({ result: html });
 }
 function resultStep() {
   clearTimeout(resTimer);
-  if (resStep === 0) { showResult('<div class="ttl">結果発表！</div>'); $('res-next').textContent = '1位 発表 ▶'; return; }
+  if (resStep === 0) { showResult('<div class="ttl">結果発表！</div>'); $('res-next').textContent = '3位 発表 ▶'; return; }
   const ranks = STEPS[resStep]; if (!ranks) return;
   const label = ranks.length > 1 ? '3位・4位は…' : `${ranks[0]}位は…`;
   showResult(`<div class="ttl">${label}</div><div class="drum">🥁 ドゥルルルル…</div>`);
@@ -660,7 +732,7 @@ function resultStep() {
     showResult(`<div class="ttl">${ranks.length > 1 ? '3位・4位' : ranks[0] + '位'}</div><div class="places">${cards}</div>`);
     sfx.fanfare();
     $('res-next').disabled = resStep >= STEPS.length - 1;
-    $('res-next').textContent = resStep === 1 ? '2位 発表 ▶' : resStep === 2 ? '3位・4位 発表 ▶' : 'おしまい';
+    $('res-next').textContent = resStep === 1 ? '2位 発表 ▶' : resStep === 2 ? '1位 発表 ▶' : 'おしまい';
   }, 2400);
 }
 const RULES = [
