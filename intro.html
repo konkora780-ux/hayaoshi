@@ -370,7 +370,7 @@ document.addEventListener('pointerdown', () => { if (!SCREEN) sfx.unlock(); }, {
 // 今答える人 = 押した順のうち、まだ×になっていない最初の人
 const answerer = () => solved ? null : (state.pressOrder.find(p => !wrongIds.has(p.id)) || null);
 
-const CD_SEC = 8;   // 解答の制限時間（秒）
+const CD_SEC = 10;   // 解答の制限時間（秒）
 let cdFor = null, cdLeft = 0, cdTimer = null;
 function stopCd() { clearInterval(cdTimer); cdTimer = null; cdFor = null; }
 function syncCd() {   // 解答者が変わったらカウントダウンを始め直す
