@@ -2,7 +2,7 @@
 // クライアントIDは先生の端末のlocalStorageにだけ保存します（秘密の鍵は使いません）
 (function () {
   const LS = 'intro-spotify-v1';
-  const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
+  const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state user-library-read playlist-read-private playlist-read-collaborative';
   const REDIRECT = location.origin + '/intro';
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(LS)) || {}; } catch {}
@@ -83,6 +83,7 @@
 
   // ---- プレイリストの曲をすべて取得（URLでもIDでも可） ----
   Sp.playlist = async function (urlOrId) {
+    if (urlOrId === 'liked' || /collection\/tracks/.test(urlOrId)) return likedTracks();   // お気に入りの曲
     const id = (String(urlOrId).match(/playlist[/:]([A-Za-z0-9]+)/) || [, String(urlOrId).trim()])[1];
     const out = [];
     let path = `/playlists/${id}/items?limit=50&market=from_token`, triedOld = false;
@@ -103,6 +104,20 @@
     }
     return out;
   };
+
+  // ---- お気に入りの曲（最大500曲） ----
+  async function likedTracks() {
+    const out = [];
+    let path = '/me/tracks?limit=50&market=from_token';
+    while (path && out.length < 500) {
+      const j = await api('GET', path);
+      (j.items || []).forEach(it => { const t = it.track; if (t && t.uri && !t.is_local) out.push({
+        name: t.name, artist: t.artists.map(a => a.name).join('、'), uri: t.uri,
+        img: (t.album.images.at(-2) || t.album.images[0] || {}).url || '' }); });
+      path = j.next ? j.next.replace('https://api.spotify.com/v1', '') : null;
+    }
+    return out;
+  }
 
   // ---- 再生する端末の一覧（このPC／スマホのSpotifyアプリなど） ----
   Sp.devices = async function () { return (await api('GET', '/me/player/devices')).devices || []; };
