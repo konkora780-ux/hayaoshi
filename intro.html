@@ -102,7 +102,7 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
 .board h2 { font-family:var(--disp); font-size:clamp(20px,1.9vw,30px); display:flex; align-items:center; gap:8px; margin-bottom:12px; }
 .board h2 .ibtn { margin-left:auto; font-size:12px; padding:5px 9px; font-family:var(--body); }
 .rows { overflow-y:auto; display:flex; flex-direction:column; gap:9px; padding:2px 6px 6px 2px; }
-.row { display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:10px; padding:8px 12px; border-radius:18px;
+.row { flex-shrink:0; display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:10px; padding:8px 12px; border-radius:18px;
   background:#fff; border:3px solid var(--line); box-shadow:4px 4px 0 var(--line); position:relative; overflow:hidden; }
 .row .bar { position:absolute; left:0; top:0; bottom:0; background:repeating-linear-gradient(-45deg,#ffe9f3 0 10px,#ffd1e6 10px 20px); transition:width .6s; z-index:0; }
 .row > *:not(.bar) { position:relative; }
