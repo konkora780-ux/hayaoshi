@@ -35,6 +35,10 @@ const server = http.createServer((req, res) => {
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(500); res.end('Error'); return; }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    if (file.endsWith('intro.html')) {   // 右下の「更新」に、ファイルの更新日時（＝公開した日時）を日本時間で入れる
+      const t = new Date(fs.statSync(file).mtime).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      data = data.toString().replace('{{UPDATED}}', t);
+    }
     res.end(data);
   });
 });

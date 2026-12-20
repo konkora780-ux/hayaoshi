@@ -26,7 +26,7 @@ body { font-family:var(--body); color:var(--ink); overflow:hidden; display:flex;
 .rays { position:fixed; inset:-60%; z-index:0; pointer-events:none; opacity:.35;
   background:repeating-conic-gradient(from 0deg, #fff6a8 0 9deg, transparent 9deg 22deg); animation:spin 60s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }
-body > *:not(.rays):not(dialog):not(.flash):not(.result) { position:relative; z-index:1; }
+body > *:not(.rays):not(dialog):not(.flash):not(.result):not(.updated) { position:relative; z-index:1; }
 
 /* ヘッダー */
 header { display:flex; align-items:center; gap:clamp(6px,0.8vw,16px); padding:16px 28px 6px; flex-wrap:wrap; }
@@ -221,7 +221,9 @@ main:has(.board.many) .join .t { font-size:clamp(24px,2.8vw,46px); }   /* ラン
 body.screen .result .ctl { display:none; }
 
 /* 映す専用画面：操作ボタン類を隠す */
-body.screen .dock, body.screen .ibtn, body.screen .dot, body.screen #clear-btn { display:none; }
+body.screen .dock, body.screen .ibtn, body.screen .dot, body.screen #clear-btn, body.screen .updated { display:none; }
+/* 右下の更新日時（公開が反映されたかの確認用。先生用画面だけ） */
+.updated { position:fixed; right:30px; bottom:3px; font-size:11px; font-weight:900; color:var(--line); opacity:.75; pointer-events:none; z-index:2; }
 body.screen main { padding-bottom:30px; }
 .peek { position:absolute; top:14px; right:16px; z-index:2; font-weight:900; font-size:14px; padding:6px 12px;
   border-radius:12px; background:#fff3b0; border:3px solid var(--line); max-width:60%; text-align:left; }
@@ -262,6 +264,7 @@ body.screen main { padding-bottom:30px; }
   </aside>
 </main>
 
+<div class="updated">更新 {{UPDATED}}</div>
 <div class="dock">
   <button class="btn b-ok" id="ok-btn">○ 正解</button>
   <button class="btn b-ng" id="ng-btn">× 不正解</button>
