@@ -187,6 +187,8 @@ dialog code { background:#fff3b0; padding:2px 6px; border-radius:6px; color:var(
 .join .qr { background:#fff; padding:14px; border:6px solid var(--line); border-radius:24px; box-shadow:10px 10px 0 var(--line); }
 .join .qr svg { display:block; width:clamp(200px,28vh,340px); height:auto; }
 .join .t { font-family:var(--disp); font-size:clamp(30px,3.6vw,58px); line-height:1.3; }
+.join .t { white-space:nowrap; }   /* 「スマホで読み取って」の途中で改行しない */
+main:has(.board.many) .join .t { font-size:clamp(24px,2.8vw,46px); }   /* ランキング2列のときは少し小さく */
 .join .u { font-weight:900; font-size:clamp(14px,1.4vw,22px); color:var(--sub); margin-top:10px; word-break:break-all; }
 .join .n { display:inline-block; margin-top:16px; font-family:var(--disp); font-size:clamp(20px,2vw,32px); background:var(--yellow);
   padding:6px 20px; border-radius:999px; border:4px solid var(--line); box-shadow:4px 4px 0 var(--line); }
