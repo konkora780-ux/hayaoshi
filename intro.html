@@ -122,7 +122,7 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
 main:has(.board.many) { grid-template-columns:1fr minmax(280px,40%); }
 .board.many { padding:14px 12px; }
 .board.many h2 { margin-bottom:8px; }
-.board.many .rows { display:grid; grid-auto-flow:column; grid-template-columns:1fr 1fr; grid-template-rows:repeat(var(--n),minmax(0,1fr));
+.board.many .rows { display:grid; grid-auto-flow:column; grid-template-columns:1fr 1fr; grid-template-rows:repeat(var(--n),minmax(0,72px)); align-content:start;
   gap:6px 10px; overflow:hidden; flex:1; min-height:0; }
 .board.many .row { grid-template-columns:30px 1fr auto; gap:6px; padding:2px 8px; border-radius:12px; border-width:2.5px; box-shadow:3px 3px 0 var(--line); min-height:0; }
 .board.many .row .rk { font-size:clamp(14px,min(1.3vw,2.8vh),22px); }
@@ -573,17 +573,21 @@ function render() {
   save();
 }
 
-// 9人以上なら2列表示に切り替える（点数修正中は操作しやすいよう1列のまま）
+// 1列で入りきらないときだけ2列表示にする（点数修正中は操作しやすいよう1列のまま）
+let boardOneCol = false;
 function fitBoard(oneCol) {
+  boardOneCol = oneCol;
   const n = $('rows').querySelectorAll('.row').length;
-  $('board').classList.toggle('many', !oneCol && n > 8);
   $('rows').style.setProperty('--n', Math.ceil(n / 2));
+  $('board').classList.remove('many');
+  if (!oneCol && n > 1 && $('rows').scrollHeight > $('rows').clientHeight + 2) $('board').classList.add('many');
 }
+addEventListener('resize', () => fitBoard(boardOneCol));
 function renderBoard(bumpName) {
-  $('pcount').textContent = `参加 ${Object.keys(state.players).length}人`;   // いまスマホでつながっている人数
+  $('pcount').textContent = `参加 ${Object.keys(scores).length}人`;   // ランキングに並んでいる人数（前から参加していた人も数える）
   const online = new Set(Object.values(state.players).map(p => p.name));
   const names = Object.keys(scores).sort((x, y) => scores[y] - scores[x]);
-  if (!names.length) { $('rows').innerHTML = `<div class="empty">生徒の参加を待っています<br>生徒用 <b>${esc(location.origin)}/guest</b></div>`; broadcast(); return; }
+  if (!names.length) { $('rows').innerHTML = `<div class="empty">生徒の参加を待っています<br>生徒用 <b>${esc(location.origin)}/guest</b></div>`; fitBoard(true); broadcast(); return; }
   const max = Math.max(1, ...names.map(n => scores[n]));
   let rank = 0, prev = null;
   $('rows').innerHTML = names.map((n, i) => {
