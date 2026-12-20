@@ -168,6 +168,7 @@ dialog code { background:#fff3b0; padding:2px 6px; border-radius:6px; color:var(
 .rules { background:#fff; border:6px solid var(--line); border-radius:36px; box-shadow:12px 12px 0 var(--line); padding:3vh 4vw; max-width:80vw; }
 .rules li { font-weight:900; font-size:clamp(20px,2.4vw,38px); line-height:1.6; margin-left:1.2em; }
 .rules li b { color:var(--pink); }
+.result .credit { margin-top:1.2vh; font-size:clamp(12px,1vw,16px); font-weight:900; color:var(--line); text-align:right; }
 
 .timeup { margin-top:2vh; font-family:var(--disp); font-size:clamp(28px,min(4vw,6vh),64px); color:#fff; background:var(--ok);
   padding:6px 30px; border-radius:999px; border:5px solid var(--line); box-shadow:6px 6px 0 var(--line); animation:pop .4s cubic-bezier(.34,1.8,.64,1); }
@@ -787,11 +788,31 @@ const rulesNow = () => bonusN > 0
   ? RULES.slice(0, 4).concat([`最後の <b>${bonusN}問</b> はボーナス！ 正解で <b>${bonusPt}点</b>`], RULES.slice(4))
   : RULES;
 $('rules-btn').onclick = () => {
-  showResult(`<div class="ttl">ルール説明</div><ol class="rules">${rulesNow().map(r => `<li>${r}</li>`).join('')}</ol>`);
+  showResult(`<div class="ttl">ルール説明</div><ol class="rules">${rulesNow().map(r => `<li>${r}</li>`).join('')}</ol><div class="credit">音声：VOICEVOX:ずんだもん</div>`);
   $('res-next').style.display = 'none';
-  speakLines(['イントロクイズの、ルールを説明します。']
-    .concat(rulesNow().map(r => r.replace(/<[^>]+>/g, '').replace(/ /g, '')), ['それでは、がんばってください！']));
+  const lines = ['イントロクイズの、ルールを説明します。']
+    .concat(rulesNow().map(r => r.replace(/<[^>]+>/g, '').replace(/ /g, '')), ['それでは、がんばってください！']);
+  // ずんだもんの録音済み音声を順に流す（ファイルの並びは lines と同じ）。読めないときはパソコンの声で読み上げる
+  const keys = ['intro', 'r1', 'r2', 'r3', 'r4'].concat(bonusN > 0 ? [`bonus${bonusN}-${bonusPt}`] : [], ['r5', 'r6', 'r7', 'end']);
+  playVoices(keys, lines);
 };
+// ルール説明の音声ファイルを1つずつ順番に再生する（途中で閉じたら止める）
+let voiceAudio = null, voiceRun = 0;
+function stopVoices() {
+  voiceRun++; if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+function playVoices(keys, lines) {
+  stopVoices(); const run = voiceRun;
+  const next = i => {
+    if (run !== voiceRun || i >= keys.length) return;
+    const a = voiceAudio = new Audio(`/voice/${keys[i]}.mp3`);
+    a.onended = () => next(i + 1);
+    a.onerror = () => { if (run === voiceRun) speakLines(lines.slice(i)); };   // ファイルが無い等 → 残りをパソコンの声で
+    a.play().catch(() => { if (run === voiceRun) speakLines(lines.slice(i)); });
+  };
+  next(0);
+}
 // 読み上げ：パソコンに入っている日本語の声から、なるべく自然な声（ニューラル音声など）を選ぶ
 function bestJaVoice() {
   const vs = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang));
@@ -821,7 +842,7 @@ function speakLines(lines) {
 }
 $('final-btn').onclick = () => { if (!confirm('結果発表を始めますか？')) return; sfx.unlock(); $('res-next').style.display = ''; Sp.pause(); resStep = 0; $('res-next').disabled = false; resultStep(); };
 $('res-next').onclick = () => { resStep++; resultStep(); };
-$('res-close').onclick = () => { clearTimeout(resTimer); if ('speechSynthesis' in window) speechSynthesis.cancel(); $('result').classList.remove('show'); bc && bc.postMessage({ result: null }); };
+$('res-close').onclick = () => { clearTimeout(resTimer); stopVoices(); $('result').classList.remove('show'); bc && bc.postMessage({ result: null }); };
 $('screen-btn').onclick = () => window.open('/intro?screen=1', 'intro-screen', 'width=1280,height=720');
 
 if (SCREEN) {

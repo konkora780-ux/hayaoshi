@@ -13,6 +13,16 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // ルール説明の音声（VOICEVOX:ずんだもん）。英数字とハイフンの名前だけ許可して、他のファイルは読ませない
+  const voice = req.url.match(/^\/voice\/([a-z0-9-]+)\.mp3$/);
+  if (voice) {
+    fs.readFile(path.join(__dirname, 'voice', voice[1] + '.mp3'), (err, data) => {
+      if (err) { res.writeHead(404); res.end('Not found'); return; }
+      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=86400' });
+      res.end(data);
+    });
+    return;
+  }
   if (req.url === '/' || req.url === '/host') {
     file = path.join(__dirname, 'host.html');
   } else if (req.url.startsWith('/intro')) {
