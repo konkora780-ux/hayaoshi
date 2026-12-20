@@ -100,6 +100,8 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
 .board { border-radius:36px; background:var(--yellow); border:5px solid var(--line); box-shadow:10px 10px 0 var(--line);
   padding:18px 16px; display:flex; flex-direction:column; min-height:0; }
 .board h2 { font-family:var(--disp); font-size:clamp(20px,1.9vw,30px); display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+.board h2 { white-space:nowrap; font-size:clamp(18px,1.6vw,28px); gap:6px; }
+.board h2 .pcount { font-family:var(--body); font-weight:900; font-size:.6em; padding:2px 10px; border-radius:999px; background:#fff; border:3px solid var(--line); white-space:nowrap; }
 .board h2 .ibtn { margin-left:auto; font-size:12px; padding:5px 9px; font-family:var(--body); }
 .rows { overflow-y:auto; display:flex; flex-direction:column; gap:9px; padding:2px 6px 6px 2px; }
 .row { flex-shrink:0; display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:10px; padding:8px 12px; border-radius:18px;
@@ -255,7 +257,7 @@ body.screen main { padding-bottom:30px; }
     <div class="order" id="order"></div>
   </section>
   <aside class="board" id="board">
-    <h2>🏆 RANKING <button class="ibtn" id="edit-btn">点数修正</button></h2>
+    <h2>🏆 RANKING <span class="pcount" id="pcount">参加 0人</span> <button class="ibtn" id="edit-btn">点数修正</button></h2>
     <div class="rows" id="rows"></div>
   </aside>
 </main>
@@ -360,7 +362,7 @@ function broadcast(extra) {
   const center = $('center').cloneNode(true);
   center.querySelector('.peek')?.remove();   // 先生だけの答えは送らない
   bc.postMessage({ status: $('status').textContent, cls: $('status').className, center: center.innerHTML,
-    order: $('order').innerHTML, qno: $('q-no').textContent, qtotal: $('q-total').textContent,
+    order: $('order').innerHTML, qno: $('q-no').textContent, qtotal: $('q-total').textContent, pcount: $('pcount').textContent,
     rows: rankHidden ? '<div class="secret">🤫<br>ランキングは<br>結果発表まで<br>ひみつ！</div>' : $('rows').innerHTML, ...extra });
 }
 
@@ -578,6 +580,7 @@ function fitBoard(oneCol) {
   $('rows').style.setProperty('--n', Math.ceil(n / 2));
 }
 function renderBoard(bumpName) {
+  $('pcount').textContent = `参加 ${Object.keys(state.players).length}人`;   // いまスマホでつながっている人数
   const online = new Set(Object.values(state.players).map(p => p.name));
   const names = Object.keys(scores).sort((x, y) => scores[y] - scores[x]);
   if (!names.length) { $('rows').innerHTML = `<div class="empty">生徒の参加を待っています<br>生徒用 <b>${esc(location.origin)}/guest</b></div>`; broadcast(); return; }
@@ -873,7 +876,7 @@ if (SCREEN) {
     if ('result' in m) { if (m.result) { $('result-body').innerHTML = m.result; $('result').classList.add('show'); } else $('result').classList.remove('show'); return; }
     $('status').textContent = m.status; $('status').className = m.cls;
     $('center').innerHTML = m.center; $('order').innerHTML = m.order; $('rows').innerHTML = m.rows; fitBoard(false);
-    $('q-no').textContent = m.qno; $('q-total').textContent = m.qtotal;
+    $('q-no').textContent = m.qno; $('q-total').textContent = m.qtotal; if (m.pcount) $('pcount').textContent = m.pcount;
     if (m.flash !== undefined) flash(m.flash);
   });
   bc && bc.postMessage({ hello: true });   // 開いたらすぐ今の表示をもらう
