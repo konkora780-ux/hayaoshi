@@ -780,15 +780,36 @@ const rulesNow = () => bonusN > 0
 $('rules-btn').onclick = () => {
   showResult(`<div class="ttl">ルール説明</div><ol class="rules">${rulesNow().map(r => `<li>${r}</li>`).join('')}</ol>`);
   $('res-next').style.display = 'none';
-  if ('speechSynthesis' in window) {
-    speechSynthesis.cancel();
-    const text = 'イントロクイズのルールを説明します。' + rulesNow().map(r => r.replace(/<[^>]+>/g, '').replace(/ /g, '')).join('。') + '。それでは、がんばってください！';
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ja-JP'; u.rate = 1.0;
-    const v = speechSynthesis.getVoices().find(v => v.lang.startsWith('ja')); if (v) u.voice = v;
-    speechSynthesis.speak(u);
-  }
+  speakLines(['イントロクイズの、ルールを説明します。']
+    .concat(rulesNow().map(r => r.replace(/<[^>]+>/g, '').replace(/ /g, '')), ['それでは、がんばってください！']));
 };
+// 読み上げ：パソコンに入っている日本語の声から、なるべく自然な声（ニューラル音声など）を選ぶ
+function bestJaVoice() {
+  const vs = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang));
+  const score = v => {
+    const n = v.name;
+    if (/Natural|Neural|Online/i.test(n)) return 100;          // Edge の Nanami などの自然な声
+    if (/Premium|プレミアム/i.test(n)) return 90;               // Mac で追加ダウンロードした高品質な声
+    if (/Enhanced|拡張/i.test(n)) return 80;
+    if (/Google/i.test(n)) return 70;                           // Chrome の Google 日本語
+    if (/Kyoko|O-ren|Otoya|Hattori/i.test(n)) return 50;
+    return v.localService ? 20 : 30;
+  };
+  return vs.sort((a, b) => score(b) - score(a))[0] || null;
+}
+if ('speechSynthesis' in window) speechSynthesis.getVoices();   // 声の一覧を先に読み込んでおく（初回に機械的な声になるのを防ぐ）
+function speakLines(lines) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const v = bestJaVoice();
+  // 1文ずつ区切って読むと、文と文の間に自然な間ができて聞き取りやすくなる
+  lines.forEach(t => {
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = 'ja-JP'; u.rate = 0.9; u.pitch = 1.05;
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  });
+}
 $('final-btn').onclick = () => { if (!confirm('結果発表を始めますか？')) return; sfx.unlock(); $('res-next').style.display = ''; Sp.pause(); resStep = 0; $('res-next').disabled = false; resultStep(); };
 $('res-next').onclick = () => { resStep++; resultStep(); };
 $('res-close').onclick = () => { clearTimeout(resTimer); if ('speechSynthesis' in window) speechSynthesis.cancel(); $('result').classList.remove('show'); bc && bc.postMessage({ result: null }); };
