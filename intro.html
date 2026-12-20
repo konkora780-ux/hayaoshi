@@ -219,6 +219,7 @@ body.screen main { padding-bottom:30px; }
   <div class="logo"><span class="c1">INTRO</span> <span class="c2">QUIZ</span> <span class="c3">♪</span></div>
   <div class="qpill">第 <span id="q-no">1</span> 問<small id="q-total"></small></div>
   <div class="spacer"></div>
+  <button class="ibtn t-only" id="reset-btn" title="得点を0に戻し、第1問からやり直します">🔄 リセット</button>
   <button class="ibtn t-only" id="final-btn">🏆 結果発表</button>
   <button class="ibtn t-only" id="test-btn">🔔 ボタンテスト</button>
   <button class="ibtn t-only" id="join-btn">📱 参加QR</button>
@@ -582,8 +583,16 @@ $('rows').addEventListener('click', e => {
     Object.entries(state.players).filter(([, p]) => p.name === name).forEach(([id]) => { send({ type: 'kick', id }); delete state.players[id]; });
     delete scores[name]; render(); return;
   }
-  if (e.target.id === 'clear-btn' && confirm('得点をすべて0に戻し、第1問からやり直しますか？')) { scores = {}; qIndex = 0; newQuestion(); }
+  if (e.target.id === 'clear-btn') resetGame();
 });
+// ゲームのリセット：全員の点数を0に戻し、第1問に戻す（参加者・曲リスト・問題数の設定はそのまま）
+function resetGame() {
+  if (!confirm('ゲームをリセットしますか？\n\n・全員の点数が0点に戻ります\n・第1問に戻ります\n（参加者と曲リストはそのままです）')) return;
+  scores = {}; qIndex = 0; testMode = false; testCount = 0; peekOn = false;
+  $('res-close').onclick();   // 結果発表・ルール説明が出ていたら閉じる
+  newQuestion();
+}
+$('reset-btn').onclick = resetGame;
 $('edit-btn').onclick = () => { editMode = !editMode; $('board').classList.toggle('edit', editMode); $('edit-btn').textContent = editMode ? '完了' : '点数修正'; render(); };
 
 function flash(ok) {
