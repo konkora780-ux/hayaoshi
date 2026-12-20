@@ -116,6 +116,16 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
 .sm { width:30px; height:30px; border-radius:9px; border:3px solid var(--line); background:#fff; color:var(--ink); font-size:16px; font-weight:900; cursor:pointer; -webkit-text-stroke:0; }
 .row.bump { animation:bump .7s; }
 @keyframes bump { 30% { transform:scale(1.08) rotate(-2deg); } }
+/* 参加者が多いとき（9人以上）：ランキングを広げて2列に詰める（1〜n位が左列、続きが右列） */
+main:has(.board.many) { grid-template-columns:1fr minmax(280px,40%); }
+.board.many { padding:14px 12px; }
+.board.many h2 { margin-bottom:8px; }
+.board.many .rows { display:grid; grid-auto-flow:column; grid-template-columns:1fr 1fr; grid-template-rows:repeat(var(--n),minmax(0,1fr));
+  gap:6px 10px; overflow:hidden; flex:1; min-height:0; }
+.board.many .row { grid-template-columns:30px 1fr auto; gap:6px; padding:2px 8px; border-radius:12px; border-width:2.5px; box-shadow:3px 3px 0 var(--line); min-height:0; }
+.board.many .row .rk { font-size:clamp(14px,min(1.3vw,2.8vh),22px); }
+.board.many .row .n { font-size:clamp(14px,min(1.5vw,3.2vh),26px); }
+.board.many .row .pt { font-size:clamp(18px,min(1.9vw,4vh),34px); }
 .empty { color:var(--ink); font-weight:900; line-height:1.8; font-size:15px; }
 .empty b { color:var(--purple); word-break:break-all; }
 
@@ -559,6 +569,12 @@ function render() {
   save();
 }
 
+// 9人以上なら2列表示に切り替える（点数修正中は操作しやすいよう1列のまま）
+function fitBoard(oneCol) {
+  const n = $('rows').querySelectorAll('.row').length;
+  $('board').classList.toggle('many', !oneCol && n > 8);
+  $('rows').style.setProperty('--n', Math.ceil(n / 2));
+}
 function renderBoard(bumpName) {
   const online = new Set(Object.values(state.players).map(p => p.name));
   const names = Object.keys(scores).sort((x, y) => scores[y] - scores[x]);
@@ -572,6 +588,7 @@ function renderBoard(bumpName) {
       <span class="rk">${scores[n] > 0 ? medal : rank}</span><span class="n${online.has(n) ? '' : ' off'}">${esc(n)}</span>
       <span class="pt"><span class="adj"><button class="sm" data-n="${esc(n)}" data-d="-1">−</button></span>${scores[n]}<span class="adj"><button class="sm" data-n="${esc(n)}" data-d="1">＋</button><button class="sm kick" data-kick="${esc(n)}" title="退出させる">✕</button></span></span></div>`;
   }).join('') + (editMode ? `<button class="ibtn" id="clear-btn" style="margin-top:8px">全員0点・第1問から</button>` : '');
+  fitBoard(editMode);
   broadcast();
 }
 $('rows').addEventListener('click', e => {
@@ -853,7 +870,7 @@ if (SCREEN) {
     const m = e.data; if (m.hello) return;
     if ('result' in m) { if (m.result) { $('result-body').innerHTML = m.result; $('result').classList.add('show'); } else $('result').classList.remove('show'); return; }
     $('status').textContent = m.status; $('status').className = m.cls;
-    $('center').innerHTML = m.center; $('order').innerHTML = m.order; $('rows').innerHTML = m.rows;
+    $('center').innerHTML = m.center; $('order').innerHTML = m.order; $('rows').innerHTML = m.rows; fitBoard(false);
     $('q-no').textContent = m.qno; $('q-total').textContent = m.qtotal;
     if (m.flash !== undefined) flash(m.flash);
   });
