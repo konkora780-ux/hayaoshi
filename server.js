@@ -58,6 +58,7 @@ const COLORS = [
 ];
 let colorIdx = 0;
 const sockets = {};   // 参加者ID → 接続（強制退出で使う）
+const colorOf = {};   // 参加者ID → 色（つなぎ直しても同じ色にする）
 
 function broadcast(msg) {
   const str = JSON.stringify(msg);
@@ -78,11 +79,17 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'join') {
       playerId = msg.id;
-      const color = COLORS[colorIdx % COLORS.length];
-      colorIdx++;
-      state.players[playerId] = { name: msg.name, color };
+      const color = colorOf[playerId] || (colorOf[playerId] = COLORS[colorIdx++ % COLORS.length]);
+      // 同じ名前の人がすでにいたら「たなか2」のように番号を付ける（点数が混ざらないように）
+      const base = String(msg.name || 'ゲスト').trim().slice(0, 10) || 'ゲスト';
+      const taken = new Set(Object.entries(state.players).filter(([id]) => id !== playerId).map(([, p]) => p.name));
+      let name = base, k = 2;
+      while (taken.has(name)) name = base + k++;
+      const old = sockets[playerId];
+      state.players[playerId] = { name, color };
       sockets[playerId] = ws;
-      ws.send(JSON.stringify({ type: 'joined', id: playerId, color }));
+      if (old && old !== ws) { try { old.close(); } catch {} }   // 前の接続が残っていたら閉じる
+      ws.send(JSON.stringify({ type: 'joined', id: playerId, color, name }));
       broadcastState();
     } else if (msg.type === 'host') {
       playerId = '__host__';
@@ -114,14 +121,27 @@ wss.on('connection', (ws) => {
     }
   });
 
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
   ws.on('close', () => {
-    if (playerId && sockets[playerId] === ws) delete sockets[playerId];
-    if (playerId && playerId !== '__host__' && state.players[playerId]) {
+    // つなぎ直した後に古い接続が切れても、参加者を消さない（今の接続が切れたときだけ消す）
+    if (!playerId || playerId === '__host__' || sockets[playerId] !== ws) return;
+    delete sockets[playerId];
+    if (state.players[playerId]) {
       delete state.players[playerId];
       broadcastState();
     }
   });
 });
+
+// 30秒ごとに接続を確認し、応答のない（電波が切れたままの）接続を片付ける
+setInterval(() => {
+  wss.clients.forEach(c => {
+    if (!c.isAlive) { c.terminate(); return; }
+    c.isAlive = false;
+    try { c.ping(); } catch {}
+  });
+}, 30000);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {

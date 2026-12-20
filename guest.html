@@ -41,6 +41,8 @@ body { background:var(--bg); color:var(--text); font-family:var(--font); min-hei
 .rank-num { font-size:32px; font-weight:900; }
 .rank-sub { font-size:14px; color:var(--sub); }
 .err-msg { font-size:14px; color:#e63946; }
+.reconn { display:none; background:#e63946; color:#fff; font-weight:800; font-size:15px; text-align:center; padding:10px; }
+.reconn.show { display:block; }
 </style>
 </head>
 <body>
@@ -55,6 +57,7 @@ body { background:var(--bg); color:var(--text); font-family:var(--font); min-hei
   <div class="err-msg" id="err-msg" style="display:none">サーバーに接続できません</div>
 </div>
 <div id="game" class="screen">
+  <div class="reconn" id="reconn" style="align-self:stretch">接続が切れました。つなぎ直しています…</div>
   <div class="game-top">
     <div class="my-name">参加中: <strong id="my-name-display"></strong></div>
     <div class="status-msg waiting" id="status-msg">ホストを待っています...</div>
@@ -73,18 +76,20 @@ body { background:var(--bg); color:var(--text); font-family:var(--font); min-hei
 </div>
 <script>
 const MEDALS = ['🥇','🥈','🥉'];
-let myId = null, myColor = '#888', myName = '', hasPressed = false, ws = null, kicked = false;
+let myId = null, myColor = '#888', myName = '', hasPressed = false, ws = null, kicked = false, joined = false, retryTimer = null;
 function genId() { return Math.random().toString(36).slice(2,10); }
 myId = sessionStorage.getItem('buzz-id') || genId();
 sessionStorage.setItem('buzz-id', myId);
 const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-function connect(onOpen) {
-  ws = new WebSocket(`${proto}://${location.host}`);
-  ws.addEventListener('open', onOpen);
-  ws.addEventListener('message', e => {
+function connect() {
+  if (ws && ws.readyState <= 1) return;   // つながっている（つなぎ中）なら何もしない（2回押し対策）
+  const sock = ws = new WebSocket(`${proto}://${location.host}`);
+  sock.addEventListener('open', () => sock.send(JSON.stringify({ type:'join', id:myId, name:myName })));
+  sock.addEventListener('message', e => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'joined') {
-      myColor = msg.color;
+      joined = true; document.getElementById('reconn').classList.remove('show');
+      myColor = msg.color; if (msg.name) myName = msg.name;
       document.getElementById('buzz-btn').style.background = myColor;
       document.getElementById('game').classList.add('active');
       document.getElementById('join').classList.remove('active');
@@ -92,29 +97,39 @@ function connect(onOpen) {
     }
     if (msg.type === 'state') renderState(msg.state);
     if (msg.type === 'kicked') {   // 先生に退出させられた
-      kicked = true;
+      kicked = true; joined = false; document.getElementById('reconn').classList.remove('show');
       document.getElementById('game').classList.remove('active');
       document.getElementById('join').classList.add('active');
       const em = document.getElementById('err-msg');
       em.textContent = '先生の操作で退出しました'; em.style.display = '';
     }
   });
-  ws.addEventListener('close', () => {
+  sock.addEventListener('close', () => {
+    if (sock !== ws) return;
     const em = document.getElementById('err-msg');
-    if (!kicked) em.textContent = 'サーバーに接続できません';
-    em.style.display = '';
+    if (kicked) return;
+    if (joined) {   // 参加中に切れた（スマホのスリープ・電波など）→ 画面に出して自動でつなぎ直す
+      document.getElementById('reconn').classList.add('show');
+      clearTimeout(retryTimer); retryTimer = setTimeout(connect, 2000);
+      return;
+    }
+    em.textContent = 'サーバーに接続できません'; em.style.display = '';
   });
 }
+// スマホの画面を戻したとき、切れていたらすぐつなぎ直す
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && joined && !kicked && (!ws || ws.readyState > 1)) { clearTimeout(retryTimer); connect(); }
+});
 document.getElementById('join-btn').addEventListener('click', doJoin);
 document.getElementById('name-input').addEventListener('keydown', e => { if(e.key==='Enter') doJoin(); });
 function doJoin() {
   kicked = false; document.getElementById('err-msg').style.display = 'none';
   myName = document.getElementById('name-input').value.trim() || 'ゲスト';
-  connect(() => ws.send(JSON.stringify({ type:'join', id:myId, name:myName })));
+  connect();
 }
 document.getElementById('buzz-btn').addEventListener('pointerdown', e => {
   e.preventDefault();
-  if (hasPressed) return;
+  if (hasPressed || !ws || ws.readyState !== 1) return;
   ws.send(JSON.stringify({ type:'buzz', id:myId }));
 }, { passive:false });
 function renderState(state) {

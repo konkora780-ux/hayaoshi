@@ -542,8 +542,8 @@ function render() {
       ${winner ? `<div class="who">○ ${esc(winner)} ＋${winPt}</div>` : ''}</div></div>`;
   } else if (a) {
     st = 'ANSWER'; cls = 'ans';
-    html = `<div class="ring" style="--c:${a.color}"><div class="lab">解答者</div><div class="nm">${esc(a.name)}</div></div>
-      ${cdFor === a.id ? (cdLeft > 0 ? `<div class="cd${cdLeft <= 3 ? ' hurry' : ''}">${cdLeft}</div>` : '<div class="timeup">時間切れ！</div>') : ''}`;
+    html = `<div class="ring" data-aid="${esc(a.id)}" style="--c:${a.color}"><div class="lab">解答者</div><div class="nm">${esc(a.name)}</div></div>
+      <div class="cdwrap">${cdFor === a.id ? (cdLeft > 0 ? `<div class="cd${cdLeft <= 3 ? ' hurry' : ''}">${cdLeft}</div>` : '<div class="timeup">時間切れ！</div>') : ''}</div>`;
   } else if (isOpen) {
     st = '♪ NOW PLAYING'; cls = 'live';
     html = `<div class="eq${Sp.playing || !s?.uri ? '' : ' paused'}">${'<i></i>'.repeat(9)}</div>
@@ -552,7 +552,7 @@ function render() {
     html = `<div class="big-q">？</div><div class="hint">${s?.uri ? '「スタート」で曲が流れます' : '「スタート」を押してから曲を流してください'}</div>`;
   }
   $('status').textContent = st; $('status').className = 'status ' + cls;
-  $('center').innerHTML = html;
+  setCenter(html);
   $('center').querySelectorAll('.eq i').forEach((el, i) => el.style.animationDelay = `-${(i * 0.37) % 1}s`);
 
   $('order').innerHTML = state.pressOrder.map((p, i) =>
@@ -576,6 +576,15 @@ function render() {
   save();
 }
 
+// 真ん中の表示を入れ替える。同じ解答者のままなら、秒数だけ書きかえる（名前の飛び出す動きが毎秒やり直されないように）
+function setCenter(html) {
+  const c = $('center'), t = document.createElement('template'); t.innerHTML = html;
+  const nr = t.content.querySelector('.ring'), cr = c.querySelector('.ring');
+  if (nr && cr && nr.dataset.aid === cr.dataset.aid && c.querySelector('.cdwrap')) {
+    c.querySelector('.cdwrap').innerHTML = t.content.querySelector('.cdwrap').innerHTML; return;
+  }
+  c.innerHTML = html;
+}
 // 1列で入りきらないときだけ2列表示にする（点数修正中は操作しやすいよう1列のまま）
 let boardOneCol = false;
 function fitBoard(oneCol) {
@@ -781,14 +790,17 @@ function ranking() {   // 同点は同じ順位にする
   let rank = 0, prev = null;
   return names.map((n, i) => { if (scores[n] !== prev) { rank = i + 1; prev = scores[n]; } return { name: n, pt: scores[n], rank }; });
 }
-const STEPS = [null, [3], [2], [1]];   // 何回目の「次へ」でどの順位を出すか（3位→2位→1位）
+// 発表する順位（3位→2位→1位）。同点で該当者がいない順位（例：2位が2人なら3位はいない）は飛ばす
+let STEPS = [null, [3], [2], [1]];
+function makeSteps() { const have = new Set(ranking().map(r => r.rank)); STEPS = [null, ...[3, 2, 1].filter(r => have.has(r)).map(r => [r])]; }
+const nextLabel = () => STEPS[resStep + 1] ? `${STEPS[resStep + 1][0]}位 発表 ▶` : 'おしまい';
 function showResult(html) {
   $('result-body').innerHTML = html; $('result').classList.add('show');
   if (bc && !SCREEN) bc.postMessage({ result: html });
 }
 function resultStep() {
   clearTimeout(resTimer);
-  if (resStep === 0) { showResult('<div class="ttl">結果発表！</div>'); $('res-next').textContent = '3位 発表 ▶'; return; }
+  if (resStep === 0) { showResult('<div class="ttl">結果発表！</div>'); $('res-next').textContent = nextLabel(); $('res-next').disabled = STEPS.length < 2; return; }
   const ranks = STEPS[resStep]; if (!ranks) return;
   const label = ranks.length > 1 ? '3位・4位は…' : `${ranks[0]}位は…`;
   showResult(`<div class="ttl">${label}</div><div class="drum">🥁 ドゥルルルル…</div>`);
@@ -801,7 +813,7 @@ function resultStep() {
     showResult(`<div class="ttl">${ranks.length > 1 ? '3位・4位' : ranks[0] + '位'}</div><div class="places">${cards}</div>`);
     sfx.fanfare();
     $('res-next').disabled = resStep >= STEPS.length - 1;
-    $('res-next').textContent = resStep === 1 ? '2位 発表 ▶' : resStep === 2 ? '1位 発表 ▶' : 'おしまい';
+    $('res-next').textContent = nextLabel();
   }, 2400);
 }
 const RULES = [
@@ -869,7 +881,7 @@ function speakLines(lines) {
     speechSynthesis.speak(u);
   });
 }
-$('final-btn').onclick = () => { if (!confirm('結果発表を始めますか？')) return; sfx.unlock(); $('res-next').style.display = ''; Sp.pause(); resStep = 0; $('res-next').disabled = false; resultStep(); };
+$('final-btn').onclick = () => { if (!confirm('結果発表を始めますか？')) return; sfx.unlock(); $('res-next').style.display = ''; Sp.pause(); resStep = 0; makeSteps(); resultStep(); };
 $('res-next').onclick = () => { resStep++; resultStep(); };
 $('res-close').onclick = () => { clearTimeout(resTimer); stopVoices(); $('result').classList.remove('show'); bc && bc.postMessage({ result: null }); };
 $('screen-btn').onclick = () => window.open('/intro?screen=1', 'intro-screen', 'width=1280,height=720');
@@ -882,7 +894,7 @@ if (SCREEN) {
     const m = e.data; if (m.hello) return;
     if ('result' in m) { if (m.result) { $('result-body').innerHTML = m.result; $('result').classList.add('show'); } else $('result').classList.remove('show'); return; }
     $('status').textContent = m.status; $('status').className = m.cls;
-    $('center').innerHTML = m.center; $('order').innerHTML = m.order; $('rows').innerHTML = m.rows; fitBoard(false);
+    setCenter(m.center); $('order').innerHTML = m.order; $('rows').innerHTML = m.rows; fitBoard(false);
     $('q-no').textContent = m.qno; $('q-total').textContent = m.qtotal; if (m.pcount) $('pcount').textContent = m.pcount;
     if (m.flash !== undefined) flash(m.flash);
   });
