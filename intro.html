@@ -805,7 +805,7 @@ function speakLines(lines) {
   // 1文ずつ区切って読むと、文と文の間に自然な間ができて聞き取りやすくなる
   lines.forEach(t => {
     const u = new SpeechSynthesisUtterance(t);
-    u.lang = 'ja-JP'; u.rate = 0.9; u.pitch = 1.05;
+    u.lang = 'ja-JP'; u.rate = 0.9;
     if (v) u.voice = v;
     speechSynthesis.speak(u);
   });
