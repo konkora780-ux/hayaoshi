@@ -353,7 +353,7 @@ const pointNow = () => isBonus() ? bonusPt : 1;   // 今の問題の点数
 
 // ===== この問題の状態 =====
 let state = { phase:'waiting', players:{}, pressOrder:[] };
-let wrongIds = new Set(), solved = false, winner = null, editMode = false, lastAnswerer = null;
+let wrongIds = new Set(), solved = false, winner = null, winnerId = null, editMode = false, lastAnswerer = null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const song = () => songs[qIndex];
@@ -378,11 +378,21 @@ const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 let ws;
 function connect() {
   ws = new WebSocket(`${proto}://${location.host}`);
-  ws.onopen = () => { $('conn-dot').classList.add('on'); send({ type:'host' }); };
+  ws.onopen = () => { $('conn-dot').classList.add('on'); lastInfo = ''; send({ type:'host' }); };
   ws.onclose = () => { $('conn-dot').classList.remove('on'); setTimeout(connect, 2000); };
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.type === 'state') { state = m.state; onState(); } };
 }
 const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+// 得点・正誤・今の解答者と残り秒数をサーバーへ送る（参加者のスマホに本人の分だけ表示される）。変わったときだけ送る
+let lastInfo = '';
+function sendInfo() {
+  if (!ws || ws.readyState !== 1) return;
+  const done = solved && !testMode, a = answerer();
+  const o = { type:'info', scores, wrong: testMode ? [] : [...wrongIds], winnerId: done ? winnerId : null, winner: done ? winner : null, plus: done ? winPt : 0,
+    answerId: a ? a.id : null, answering: a ? a.name : null, left: a && cdFor === a.id ? cdLeft : null };
+  const str = JSON.stringify(o);
+  if (str !== lastInfo) { lastInfo = str; send(o); }
+}
 
 // ===== 効果音（音源ファイルを使わず、ブラウザで合成して鳴らす） =====
 const sfx = (() => {
@@ -578,6 +588,7 @@ function render() {
   $('peek-btn').textContent = peekOn ? '👀 答えを隠す' : '👀 答え';
   renderBoard();
   save();
+  sendInfo();
 }
 
 // 真ん中の表示を入れ替える。同じ解答者のままなら、秒数だけ書きかえる（名前の飛び出す動きが毎秒やり直されないように）
@@ -699,7 +710,7 @@ $('ok-btn').onclick = () => {
   const a = answerer(); if (!a) return;
   winPt = pointNow();
   scores[a.name] = (scores[a.name] || 0) + winPt;
-  solved = true; winner = a.name; stopCd();
+  solved = true; winner = a.name; winnerId = a.id; stopCd();
   send({ type:'reset' });   // 受付終了（ほかの人は押せなくなる）
   sfx.ok(); flash(true); render(); renderBoard(a.name);
   resumeSong(song()).catch(() => {});   // 正解の曲を続きから流す
