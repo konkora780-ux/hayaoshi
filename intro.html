@@ -205,9 +205,16 @@ main:has(.board.many) .join .t { font-size:clamp(24px,2.8vw,46px); }   /* ラン
   padding:6px 20px; border-radius:999px; border:4px solid var(--line); box-shadow:4px 4px 0 var(--line); }
 
 /* ボタンテスト */
-.testgrid { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:92%; }
-.tchip { font-weight:900; font-size:clamp(14px,min(1.6vw,2.8vh),26px); padding:6px 16px; border-radius:999px; background:#eee; color:#999; border:3px solid #ccc; }
+/* --t：全員の名前を収めるための縮小率（1＝元の大きさ）。fitTest が決める */
+.test-t { font-family:var(--disp); font-size:calc(clamp(24px,min(3vw,5vh),48px) * max(.6, var(--t,1))); }
+.test-n { margin:calc(1vh * var(--t,1)) 0 calc(2vh * var(--t,1)); font-size:calc(clamp(16px,1.6vw,26px) * max(.7, var(--t,1))); line-height:calc(1.2 + .4 * var(--t,1)); }
+.testgrid { display:flex; flex-wrap:wrap; gap:calc(10px * var(--t,1)); justify-content:center; max-width:92%; }
+.tchip { font-weight:900; font-size:max(11px, calc(clamp(14px,min(1.6vw,2.8vh),26px) * var(--t,1))); padding:calc(6px * var(--t,1)) calc(16px * var(--t,1)); border-radius:999px; background:#eee; color:#999; border:3px solid #ccc; }
 .tchip.on { background:var(--c); color:#fff; border-color:var(--line); box-shadow:3px 3px 0 var(--line); animation:pop .4s cubic-bezier(.34,1.8,.64,1); }
+.center.dense .testgrid { gap:3px; max-width:100%; }
+.center.dense .tchip, .center.dense .tchip.on { padding:0 6px; border-width:2px; box-shadow:none; line-height:1.2; }
+.center.dense .test-n { margin:0 0 3px; line-height:1.1; }
+.center.dense .test-t { line-height:1.15; }
 
 /* 結果発表 */
 .result { position:fixed; inset:0; z-index:40; display:none; flex-direction:column; align-items:center; justify-content:center; gap:3vh;
@@ -584,8 +591,8 @@ function render() {
     st = 'BUTTON TEST'; cls = 'ans';
     const pressed = new Set(state.pressOrder.map(p => p.id));
     const all = Object.entries(state.players);
-    html = `<div class="t" style="font-family:var(--disp);font-size:clamp(24px,min(3vw,5vh),48px)">ボタンを押してみよう！</div>
-      <div class="hint" style="margin:1vh 0 2vh">押せた人 ${pressed.size} ／ ${all.length}人</div>
+    html = `<div class="test-t">ボタンを押してみよう！</div>
+      <div class="hint test-n">押せた人 ${pressed.size} ／ ${all.length}人</div>
       <div class="testgrid">${all.map(([id, p]) => pressed.has(id)
         ? `<span class="tchip on" style="--c:${p.color}">✓ ${esc(p.name)}</span>`
         : `<span class="tchip">${esc(p.name)}</span>`).join('') || '<span class="hint">参加者がいません</span>'}</div>`;
@@ -664,8 +671,8 @@ function fitAnswer() {
   const key = ring ? [stage.clientWidth, stage.clientHeight, ring.textContent, order.textContent, !!c.querySelector('.cd'), !!c.querySelector('.timeup')].join('|') : '';
   if (key && key === fitKey) return;
   fitKey = key;
-  ['--k', '--w'].forEach(v => c.style.removeProperty(v)); order.style.removeProperty('--o'); order.classList.remove('dense'); c.classList.remove('long', 'beside');
-  if (!ring) return;
+  ['--k', '--w', '--t'].forEach(v => c.style.removeProperty(v)); order.style.removeProperty('--o'); order.classList.remove('dense'); c.classList.remove('long', 'beside', 'dense');
+  if (!ring) { fitTest(c, order); return; }
   const nm = ring.querySelector('.nm'), cd = c.querySelector('.cdwrap');
   const fits = k => {
     c.style.setProperty('--k', k); c.style.setProperty('--w', 1); c.classList.remove('long');
@@ -698,6 +705,18 @@ function fitAnswer() {
       if (k && (!best || size > best.size * 1.1)) best = { o, beside, k, size };
     }
     if (best) { place(best.o, best.beside, dense); fits(best.k); return; }
+  }
+}
+// ボタンテスト：人数が多くて入りきらないとき、名前の札と受付順を一緒に縮めて、全員が重ならずに見えるようにする
+function fitTest(c, order) {
+  const grid = c.querySelector('.testgrid'); if (!grid) return;
+  const fits = () => grid.offsetTop + grid.offsetHeight - c.firstElementChild.offsetTop + 8 <= c.clientHeight;   // 8 は札の影と余白の分
+  for (const dense of [false, true]) {
+    order.classList.toggle('dense', dense); c.classList.toggle('dense', dense);   // dense：札の余白・枠・影も詰める
+    for (let k = 1; k >= (dense ? .2 : .6); k -= .05) {
+      c.style.setProperty('--t', k.toFixed(2)); order.style.setProperty('--o', k.toFixed(2));
+      if (fits()) return;
+    }
   }
 }
 document.fonts?.addEventListener('loadingdone', () => { fitKey = ''; fitAnswer(); });   // 文字の形が後から届くと幅が変わるので測り直す
