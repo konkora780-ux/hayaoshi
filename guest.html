@@ -52,6 +52,9 @@ body { background:var(--bg); color:var(--text); font-family:var(--font); min-hei
 .status-msg.ok { color:#2dc653; }
 .status-msg.ng { color:#ff7b84; }
 .join-note { font-size:14px; line-height:1.7; color:#aaa; text-align:center; max-width:320px; }
+.taken { display:none; width:100%; max-width:320px; border:2px solid var(--accent); border-radius:14px; padding:16px; font-size:15px; line-height:1.7; }
+.taken.show { display:block; }
+.alt-btn { width:100%; margin-top:12px; padding:14px; background:none; color:var(--accent); border:1px solid var(--accent); border-radius:12px; font-family:var(--font); font-size:16px; font-weight:800; cursor:pointer; }
 .rename { background:none; border:none; color:#aaa; font-family:var(--font); font-size:13px; text-decoration:underline; padding:8px; cursor:pointer; }
 .back { display:none; background:#1b8f3a; color:#fff; font-weight:800; font-size:15px; text-align:center; padding:10px; }
 .back.show { display:block; }
@@ -69,6 +72,7 @@ body { background:var(--bg); color:var(--text); font-family:var(--font); min-hei
   <input class="name-input" id="name-input" type="text" placeholder="あなたの名前" maxlength="10" autocomplete="off">
   <div class="join-note" id="join-note">空欄のままだと「ゲスト」で参加します</div>
   <button class="join-btn" id="join-btn">参加する →</button>
+  <div class="taken" id="taken"><div id="taken-msg"></div><button class="alt-btn" id="alt-btn"></button></div>
   <div class="err-msg" id="err-msg" style="display:none">サーバーに接続できません</div>
 </div>
 <div id="game" class="screen">
@@ -90,7 +94,7 @@ body { background:var(--bg); color:var(--text); font-family:var(--font); min-hei
 <script>
 const MEDALS = ['🥇','🥈','🥉'];
 let myId = null, myColor = '#888', myName = '', hasPressed = false, ws = null, kicked = false, joined = false, retryTimer = null;
-let lastState = { phase:'waiting', players:{}, pressOrder:[] }, me = { pt:null, result:null }, returning = false;
+let lastState = { phase:'waiting', players:{}, pressOrder:[] }, me = { pt:null, result:null }, returning = false, askName = false;   // askName：名前が使用中なら、参加する前に知らせてもらう
 function genId() { return Math.random().toString(36).slice(2,10); }
 // 参加者ID。タブを複製するとIDも写ってしまうので、「このIDを使用中」の印（Web Locks。タブを閉じると自動で外れる）で見分ける
 function hold(id, ms) {   // 印を取れたら true。ほかのタブが使用中なら false
@@ -109,6 +113,11 @@ const store = {
   set(name) { try { sessionStorage.setItem('buzz-name', name); localStorage.setItem('buzz-name', name); } catch {} },
   stopAuto() { try { sessionStorage.removeItem('buzz-name'); } catch {} },
 };
+let backTimer = null;
+function showBack(text) {   // 画面の上に5秒だけお知らせを出す
+  $('back').textContent = text; $('back').classList.add('show');
+  clearTimeout(backTimer); backTimer = setTimeout(() => $('back').classList.remove('show'), 5000);
+}
 function showJoin(message) {   // 名前入力の画面に戻す
   joined = false; store.stopAuto(); $('reconn').classList.remove('show'); $('back').classList.remove('show');
   $('game').classList.remove('active'); $('join').classList.add('active');
@@ -125,16 +134,26 @@ const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 function connect() {
   if (ws && ws.readyState <= 1) return;   // つながっている（つなぎ中）なら何もしない（2回押し対策）
   const sock = ws = new WebSocket(`${proto}://${location.host}`);
-  sock.addEventListener('open', () => sock.send(JSON.stringify({ type:'join', id:myId, name:myName })));
+  sock.addEventListener('open', () => sock.send(JSON.stringify({ type:'join', id:myId, name:myName, ask:askName })));
   sock.addEventListener('message', e => {
     const msg = JSON.parse(e.data);
+    if (msg.type === 'taken') {   // 同じ名前の人が参加中 → 選び直すか、番号付きの名前で参加するかを選んでもらう
+      ws = null; sock.close();
+      $('taken-msg').textContent = `「${msg.name}」は、ほかの人が使っています。上の名前を変えるか、下のボタンで参加してください。`;
+      $('alt-btn').textContent = `「${msg.alt}」で参加する`; $('alt-btn').dataset.name = msg.alt;
+      $('taken').classList.add('show'); $('join-note').style.display = 'none';
+      return;
+    }
     if (msg.type === 'joined') {
-      joined = true; document.getElementById('reconn').classList.remove('show');
+      const wanted = myName;
+      joined = true; askName = false; document.getElementById('reconn').classList.remove('show');
       myColor = msg.color; if (msg.name) myName = msg.name;
       store.set(myName);
+      if (msg.name && msg.name !== wanted) {   // 空欄の「ゲスト」や再接続で名前が重なったとき
+        returning = false; showBack(`「${wanted}」は使われているため「${msg.name}」で参加しました`);
+      }
       if (returning) {   // 更新後の再参加ができたことを5秒だけ知らせる
-        returning = false; $('back').textContent = `おかえりなさい！「${myName}」で再参加しました`; $('back').classList.add('show');
-        setTimeout(() => $('back').classList.remove('show'), 5000);
+        returning = false; showBack(`おかえりなさい！「${myName}」で再参加しました`);
       }
       document.getElementById('buzz-btn').style.background = myColor;
       document.getElementById('game').classList.add('active');
@@ -166,9 +185,12 @@ document.addEventListener('visibilitychange', () => {
 });
 document.getElementById('join-btn').addEventListener('click', doJoin);
 document.getElementById('name-input').addEventListener('keydown', e => { if(e.key==='Enter') doJoin(); });
+$('alt-btn').addEventListener('click', e => { $('name-input').value = e.target.dataset.name; doJoin(); });
 function doJoin() {
   kicked = false; document.getElementById('err-msg').style.display = 'none';
-  const name = $('name-input').value.trim() || 'ゲスト';
+  const typed = $('name-input').value.trim(), name = typed || 'ゲスト';
+  askName = !!typed;
+  $('taken').classList.remove('show'); $('join-note').style.display = '';
   if (name !== myName) renewId();   // 別の名前なら別の参加者として入る（前の人の順番や正誤を引き継がない）
   myName = name; me = { pt:null, result:null };
   connect();

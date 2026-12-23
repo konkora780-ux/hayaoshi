@@ -97,13 +97,14 @@ wss.on('connection', (ws) => {
     try { msg = JSON.parse(raw); } catch { return; }
 
     if (msg.type === 'join') {
-      playerId = msg.id;
-      const color = colorOf[playerId] || (colorOf[playerId] = COLORS[colorIdx++ % COLORS.length]);
       // 同じ名前の人がすでにいたら「たなか2」のように番号を付ける（点数が混ざらないように）
       const base = String(msg.name || 'ゲスト').trim().slice(0, 12) || 'ゲスト';
-      const taken = new Set(Object.entries(state.players).filter(([id]) => id !== playerId).map(([, p]) => p.name));
+      const taken = new Set(Object.entries(state.players).filter(([id]) => id !== msg.id).map(([, p]) => p.name));
       let name = base, k = 2;
       while (taken.has(name)) name = base + k++;
+      if (msg.ask && name !== base) { ws.send(JSON.stringify({ type: 'taken', name: base, alt: name })); return; }   // まだ参加させず、本人に選んでもらう
+      playerId = msg.id;
+      const color = colorOf[playerId] || (colorOf[playerId] = COLORS[colorIdx++ % COLORS.length]);
       const old = sockets[playerId];
       state.players[playerId] = { name, color };
       sockets[playerId] = ws;
