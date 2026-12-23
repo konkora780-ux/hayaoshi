@@ -72,14 +72,18 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
 .eq i:nth-child(5n+3) { background:var(--mint); } .eq i:nth-child(5n+4) { background:var(--sky); } .eq i:nth-child(5n) { background:var(--orange); }
 .eq.paused i { animation-play-state:paused; opacity:.45; }
 @keyframes eq { 0%,100% { height:20%; } 50% { height:100%; } }
-/* 解答者 */
-.ring { padding:clamp(10px,2.5vh,36px) clamp(40px,5vw,90px); border-radius:40px; background:var(--c);
+/* 解答者（--k：高さに収める縮小率、--w：名前を1行に収める縮小率、--o：受付順の縮小率。どれも 1＝元の大きさ。fitAnswer が決める） */
+.ring { padding:calc(clamp(10px,2.5vh,36px) * var(--k,1)) calc(var(--px,clamp(40px,5vw,90px)) * var(--k,1)); border-radius:40px; background:var(--c);
   border:6px solid var(--line); box-shadow:12px 12px 0 var(--line); animation:pop .5s cubic-bezier(.34,1.8,.64,1), jiggle 1.4s ease-in-out .5s infinite; }
 @keyframes pop { from { transform:scale(.2) rotate(-20deg); opacity:0; } to { transform:scale(1); opacity:1; } }
 @keyframes jiggle { 50% { transform:rotate(-2deg) scale(1.03); } }
-.ring .lab { font-family:var(--disp); font-size:clamp(16px,1.5vw,24px); letter-spacing:.2em; color:#fff;
+.center.long { --px:clamp(20px,2.5vw,45px); }   /* 長い名前：左右の余白を詰めて、その分名前を大きく見せる */
+.center.beside { flex-direction:row; gap:24px; }   /* 受付順の人数が多いとき：カウントを名前の横に置いて高さを空ける */
+.center.beside .cd, .center.beside .timeup { margin-top:0; white-space:nowrap; }
+.center.beside .timeup { padding:6px 12px; font-size:calc(clamp(28px,min(4vw,6vh),64px) * .6 * var(--k,1)); }   /* 横幅を取りすぎて名前が小さくならないように */
+.ring .lab { font-family:var(--disp); font-size:calc(clamp(16px,1.5vw,24px) * max(.7, var(--k,1))); letter-spacing:.2em; color:#fff;
   -webkit-text-stroke:1.5px var(--line); paint-order:stroke fill; }
-.ring .nm { font-family:var(--disp); font-size:clamp(48px,min(9.5vw,13vh),160px); line-height:1.15; color:#fff;
+.ring .nm { font-family:var(--disp); font-size:calc(clamp(48px,min(9.5vw,13vh),160px) * var(--k,1) * var(--w,1)); line-height:1.15; white-space:nowrap; color:#fff;
   -webkit-text-stroke:6px var(--line); paint-order:stroke fill; text-shadow:6px 6px 0 var(--line); }
 /* 正解の曲 */
 .reveal { display:flex; align-items:center; gap:clamp(18px,2.5vw,40px); animation:pop .55s cubic-bezier(.34,1.8,.64,1); text-align:left; }
@@ -89,12 +93,17 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
 .reveal .a { font-size:clamp(18px,2vw,32px); font-weight:900; color:var(--sub); margin-top:8px; }
 .reveal .who { display:inline-block; margin-top:18px; font-family:var(--disp); font-size:clamp(18px,1.8vw,28px); color:#fff;
   padding:8px 22px; border-radius:999px; background:var(--ok); border:4px solid var(--line); box-shadow:4px 4px 0 var(--line); }
-.order { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; min-height:46px; margin-top:16px; }
-.chip { display:flex; align-items:center; gap:8px; font-weight:900; font-size:clamp(14px,1.3vw,20px);
-  padding:6px 16px 6px 6px; border-radius:999px; background:#fff; border:3px solid var(--line); box-shadow:3px 3px 0 var(--line); }
-.chip b { font-family:var(--disp); background:var(--c); color:#fff; width:30px; height:30px; border-radius:50%;
-  display:grid; place-items:center; border:3px solid var(--line); font-size:15px; }
+.order { display:flex; flex-wrap:wrap; gap:calc(10px * var(--o,1)); justify-content:center; min-height:46px; margin-top:16px; }
+.chip { display:flex; align-items:center; gap:8px; font-weight:900; font-size:max(11px, calc(clamp(14px,1.3vw,20px) * var(--o,1)));
+  padding:calc(6px * var(--o,1)) calc(16px * var(--o,1)) calc(6px * var(--o,1)) calc(6px * var(--o,1)); border-radius:999px; background:#fff; border:3px solid var(--line); box-shadow:3px 3px 0 var(--line); }
+.chip b { font-family:var(--disp); background:var(--c); color:#fff; width:calc(30px * var(--o,1)); height:calc(30px * var(--o,1)); border-radius:50%;
+  display:grid; place-items:center; border:3px solid var(--line); font-size:calc(15px * var(--o,1)); }
 .chip.wrong { opacity:.4; text-decoration:line-through; }
+/* 低い画面で大勢が押し、縮めても入りきらないときだけ：札の余白を詰めて段数と高さを減らす（文字の大きさは同じ） */
+.stage:has(.order.dense) { padding:12px 14px; }
+.order.dense { gap:3px; min-height:0; margin-top:10px; }
+.order.dense .chip { gap:3px; padding:0 7px 0 2px; border-width:2px; box-shadow:none; line-height:16px; }
+.order.dense .chip b { width:14px; height:14px; border:none; font-size:9px; }
 
 /* ランキング */
 .board { border-radius:36px; background:var(--yellow); border:5px solid var(--line); box-shadow:10px 10px 0 var(--line);
@@ -172,7 +181,7 @@ dialog code { background:#fff3b0; padding:2px 6px; border-radius:6px; color:var(
 .dlg-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
 .state { font-weight:900; font-size:14px; margin:8px 0; }
 /* カウントダウン */
-.cd { margin-top:2vh; font-family:var(--disp); font-size:clamp(40px,min(6vw,8vh),100px); width:1.7em; height:1.7em; border-radius:50%;
+.cd { margin-top:2vh; font-family:var(--disp); font-size:calc(clamp(40px,min(6vw,8vh),100px) * var(--k,1)); width:1.7em; height:1.7em; border-radius:50%;
   display:grid; place-items:center; background:#fff; border:6px solid var(--line); box-shadow:6px 6px 0 var(--line); line-height:1; }
 .cd.hurry { background:var(--ok); color:#fff; -webkit-text-stroke:3px var(--line); paint-order:stroke fill; animation:shake .2s linear infinite; }
 .secret { font-family:var(--disp); font-size:clamp(22px,2.4vw,38px); text-align:center; line-height:1.5; margin-top:6vh; }
@@ -182,7 +191,7 @@ dialog code { background:#fff3b0; padding:2px 6px; border-radius:6px; color:var(
 .rules li b { color:var(--pink); }
 .result .credit { margin-top:1.2vh; font-size:clamp(12px,1vw,16px); font-weight:900; color:var(--line); text-align:right; }
 
-.timeup { margin-top:2vh; font-family:var(--disp); font-size:clamp(28px,min(4vw,6vh),64px); color:#fff; background:var(--ok);
+.timeup { margin-top:2vh; font-family:var(--disp); font-size:calc(clamp(28px,min(4vw,6vh),64px) * var(--k,1)); color:#fff; background:var(--ok);
   padding:6px 30px; border-radius:999px; border:5px solid var(--line); box-shadow:6px 6px 0 var(--line); animation:pop .4s cubic-bezier(.34,1.8,.64,1); }
 /* 参加QR */
 .join { display:flex; align-items:center; gap:clamp(20px,3vw,50px); text-align:left; }
@@ -390,7 +399,7 @@ const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 let ws;
 function connect() {
   ws = new WebSocket(`${proto}://${location.host}`);
-  ws.onopen = () => { $('conn-dot').classList.add('on'); lastInfo = ''; send({ type:'host' }); };
+  ws.onopen = () => { $('conn-dot').classList.add('on'); lastInfo = ''; testEnding = false; send({ type:'host' }); };
   ws.onclose = () => { $('conn-dot').classList.remove('on'); setTimeout(connect, 2000); };
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.type === 'state') { state = m.state; onState(); } };
 }
@@ -510,6 +519,7 @@ document.addEventListener('pointerdown', () => { if (!SCREEN) sfx.unlock(); }, {
 // 今答える人 = 押した順のうち、まだ×になっていない最初の人
 let winPt = 1;
 let testMode = false, testCount = 0;   // ボタンテスト中か
+let testEnding = false;   // テスト終了をサーバーへ伝え、受付が消えた知らせを待っている間か
 const answerer = () => (solved || testMode) ? null : (state.pressOrder.find(p => !wrongIds.has(p.id)) || null);
 
 const CD_SEC = 10;   // 解答の制限時間（秒）
@@ -548,6 +558,9 @@ function startCd() {
   }, 1000);
 }
 function onState() {
+  if (testEnding) {   // テスト中に押した人が残っている古い知らせは、受付なしとして扱う（解答者として表示しない）
+    if (state.phase === 'open') { state.phase = 'waiting'; state.pressOrder = []; } else testEnding = false;
+  }
   if (testMode) {   // ボタンテスト：押されるたびに音を鳴らすだけ（点数・曲・カウントダウンは動かさない）
     if (state.pressOrder.length > testCount) sfx.buzz();
     testCount = state.pressOrder.length; render(); return;
@@ -620,7 +633,7 @@ function render() {
   $('peek').hidden = !peekOn || !s;
   $('peek').textContent = s ? `答え：${s.name}${s.artist ? '／' + s.artist : ''}` : '';
   $('peek-btn').textContent = peekOn ? '👀 答えを隠す' : '👀 答え';
-  renderBoard();
+  renderBoard(); fitAnswer();
   save(); saveLive();
   sendInfo();
 }
@@ -643,7 +656,51 @@ function fitBoard(oneCol) {
   $('board').classList.remove('many');
   if (!oneCol && n > 1 && $('rows').scrollHeight > $('rows').clientHeight + 2) $('board').classList.add('many');
 }
-addEventListener('resize', () => fitBoard(boardOneCol));
+addEventListener('resize', () => { fitBoard(boardOneCol); fitAnswer(); });
+// 解答者の名前を1行に収め、ANSWERの見出し・カウント・受付順と重ならない大きさまで縮める。入りきるときは元の大きさのまま
+let fitKey = '';   // 前回計算したときの条件。同じなら計算し直さない（毎秒の更新で画面を重くしないため）
+function fitAnswer() {
+  const c = $('center'), ring = c.querySelector('.ring'), order = $('order'), stage = c.parentElement;
+  const key = ring ? [stage.clientWidth, stage.clientHeight, ring.textContent, order.textContent, !!c.querySelector('.cd'), !!c.querySelector('.timeup')].join('|') : '';
+  if (key && key === fitKey) return;
+  fitKey = key;
+  ['--k', '--w'].forEach(v => c.style.removeProperty(v)); order.style.removeProperty('--o'); order.classList.remove('dense'); c.classList.remove('long', 'beside');
+  if (!ring) return;
+  const nm = ring.querySelector('.nm'), cd = c.querySelector('.cdwrap');
+  const fits = k => {
+    c.style.setProperty('--k', k); c.style.setProperty('--w', 1); c.classList.remove('long');
+    const beside = c.classList.contains('beside'), wide = c.clientWidth - (beside ? cd.offsetWidth + 24 : 0);
+    if (ring.offsetWidth > wide) {   // 名前が横に入りきらない
+      c.classList.add('long');
+      const room = wide - (ring.offsetWidth - nm.offsetWidth);
+      c.style.setProperty('--w', Math.min(1, room / nm.offsetWidth * .99));
+    }
+    const tilt = Math.max(0, ring.offsetWidth * .0175 + ring.offsetHeight * .015 - 6);   // 名前の枠が傾いて揺れる分
+    return (beside ? Math.max(ring.offsetHeight, cd.offsetHeight) : ring.offsetHeight + cd.offsetHeight) + tilt * 2 <= c.clientHeight;
+  };
+  // まず名前とカウントだけを縮める。それで足りないときは受付順の札も小さくし、カウントを名前の下・横のどちらに置くかも含めて、
+  // 名前がいちばん大きく見える並べ方を選ぶ（差がわずかなら札が大きいほう）。どれも入りきらないときだけ札の余白を詰める（dense）
+  const place = (o, beside, dense) => { order.style.setProperty('--o', o); order.classList.toggle('dense', dense); c.classList.toggle('beside', beside); };
+  const maxK = min => {   // 収まる範囲でいちばん大きい縮小率（半分ずつ絞り込んで探す）
+    if (fits(1)) return 1;
+    if (!fits(min)) return 0;
+    let ok = min, ng = 1;
+    while (ng - ok > .015) { const m = (ok + ng) / 2; if (fits(m)) ok = m; else ng = m; }
+    fits(ok); return ok;
+  };
+  place(1, false, false);
+  if (maxK(.7)) return;
+  for (const dense of [false, true]) {
+    let best = null;
+    for (const o of dense ? [.5] : [1, .85, .7, .5]) for (const beside of [false, true]) {
+      place(o, beside, dense);
+      const k = maxK(.3), size = k * c.style.getPropertyValue('--w');
+      if (k && (!best || size > best.size * 1.1)) best = { o, beside, k, size };
+    }
+    if (best) { place(best.o, best.beside, dense); fits(best.k); return; }
+  }
+}
+document.fonts?.addEventListener('loadingdone', () => { fitKey = ''; fitAnswer(); });   // 文字の形が後から届くと幅が変わるので測り直す
 function renderBoard(bumpName) {
   $('pcount').textContent = `参加 ${Object.keys(scores).length}人`;   // ランキングに並んでいる人数（前から参加していた人も数える）
   const online = new Set(Object.values(state.players).map(p => p.name));
@@ -886,7 +943,8 @@ $('peek-btn').onclick = () => { peekOn = !peekOn; render(); };
 $('test-btn').onclick = () => {
   sfx.unlock();
   if (!testMode) { testMode = true; joinMode = false; testCount = 0; stopCd(); stopMusic(); send({ type: 'open' }); }
-  else { testMode = false; testCount = 0; wrongIds = new Set(); solved = false; lastAnswerer = null; send({ type: 'reset' }); }
+  else { testMode = false; testCount = 0; wrongIds = new Set(); solved = false; lastAnswerer = null;
+    testEnding = !!ws && ws.readyState === 1; state.phase = 'waiting'; state.pressOrder = []; send({ type: 'reset' }); }   // 返事を待たずに受付を消す（待つ間に ANSWER が出るのを防ぐ）
   render();
 };
 $('join-btn').onclick = () => { joinMode = !joinMode; render(); };
@@ -1023,7 +1081,7 @@ if (SCREEN) {
     const m = e.data; if (m.hello) return;
     if ('result' in m) { if (m.result) { $('result-body').innerHTML = m.result; $('result').classList.add('show'); fitResult(); } else $('result').classList.remove('show'); return; }
     $('status').textContent = m.status; $('status').className = m.cls;
-    setCenter(m.center); $('order').innerHTML = m.order; $('rows').innerHTML = m.rows; fitBoard(false);
+    setCenter(m.center); $('order').innerHTML = m.order; $('rows').innerHTML = m.rows; fitBoard(false); fitAnswer();
     $('q-no').textContent = m.qno; $('q-total').textContent = m.qtotal; if (m.pcount) $('pcount').textContent = m.pcount;
     if (m.flash !== undefined) flash(m.flash);
   });
