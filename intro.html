@@ -204,18 +204,30 @@ main:has(.board.many) .join .t { font-size:clamp(24px,2.8vw,46px); }   /* ラン
 .result { position:fixed; inset:0; z-index:40; display:none; flex-direction:column; align-items:center; justify-content:center; gap:3vh;
   background:#ffd93d; background-image:repeating-conic-gradient(from 0deg at 50% 60%, #ffe98a 0 10deg, #ffd93d 10deg 20deg); }
 .result.show { display:flex; }
-.result .ttl { font-family:var(--disp); font-size:clamp(40px,7vw,110px); color:#fff; -webkit-text-stroke:5px var(--line); paint-order:stroke fill;
+/* --k：カードを画面に収めるための縮小率（1＝元の大きさ）。fitResult が決める */
+#result-body { flex:none; max-width:100%; }
+/* そのままでは入りきらないとき：ボタンの場所を空けて、その上に全員を収める */
+.result.tight { padding:28px 2vw var(--foot); }
+/* 12px は影の分 */
+.result.tight .places { padding-bottom:12px; }
+.result.tight .ttl { width:fit-content; margin:0 auto; }
+.result .ttl { font-family:var(--disp); font-size:calc(clamp(40px,7vw,110px) * max(.6, var(--k,1))); color:#fff; -webkit-text-stroke:5px var(--line); paint-order:stroke fill;
   text-shadow:8px 8px 0 var(--line); animation:bounce 1.6s ease-in-out infinite; }
 .result .drum { font-family:var(--disp); font-size:clamp(28px,4vw,60px); animation:shake .12s linear infinite; }
 @keyframes shake { 50% { transform:translate(3px,-3px) rotate(2deg); } }
-.result .places { display:flex; gap:3vw; flex-wrap:wrap; justify-content:center; }
+.result .places { display:flex; gap:calc(3vw * var(--k,1)); flex-wrap:wrap; justify-content:center; }
 .result .place { background:#fff; border:6px solid var(--line); border-radius:36px; box-shadow:12px 12px 0 var(--line);
-  padding:2.5vh 4vw; text-align:center; animation:pop .6s cubic-bezier(.34,1.8,.64,1) both; }
-.result .place .rk { font-family:var(--disp); font-size:clamp(30px,4.5vw,70px); color:var(--pink); -webkit-text-stroke:2px var(--line); paint-order:stroke fill; }
-.result .place .nm { font-family:var(--disp); font-size:clamp(44px,7vw,120px); line-height:1.2; }
-.result .place .pt { font-weight:900; font-size:clamp(20px,2.4vw,36px); color:var(--sub); }
+  padding:calc(2.5vh * var(--k,1)) calc(4vw * var(--k,1)); text-align:center; animation:pop .6s cubic-bezier(.34,1.8,.64,1) both; }
+.result .place .rk { font-family:var(--disp); font-size:calc(clamp(30px,4.5vw,70px) * var(--k,1)); color:var(--pink); -webkit-text-stroke:2px var(--line); paint-order:stroke fill; }
+.result .place .nm { font-family:var(--disp); font-size:calc(clamp(44px,7vw,120px) * var(--k,1)); line-height:1.2; white-space:nowrap; }
+.result .place .pt { font-weight:900; font-size:calc(clamp(20px,2.4vw,36px) * var(--k,1)); color:var(--sub); }
 .result .place.first { background:var(--pink); } .result .place.first .nm, .result .place.first .pt { color:#fff; -webkit-text-stroke:4px var(--line); paint-order:stroke fill; }
 .result .place.first .rk { color:var(--yellow); }
+/* 同点が多いとき：名前を大きく見せるため、題名と同じ「○位」を省き、点数を名前の横に置く */
+.result .places.compact .place { display:flex; align-items:baseline; gap:.5em; border-width:4px; border-radius:20px; box-shadow:6px 6px 0 var(--line); }
+.result .places.compact .rk { display:none; }
+.result .places.compact .pt { font-size:max(16px, calc(clamp(44px,7vw,120px) * .5 * var(--k,1))); white-space:nowrap; }
+.result .places.compact .nm, .result .places.compact .pt { -webkit-text-stroke-width:3px; }
 .result .ctl { position:absolute; bottom:3vh; display:flex; gap:12px; }
 .result .ctl .btn { flex:none; min-width:220px; padding:14px 26px; }
 body.screen .result .ctl { display:none; }
@@ -891,8 +903,28 @@ function ranking() {   // 同点は同じ順位にする
 let STEPS = [null, [3], [2], [1]];
 function makeSteps() { const have = new Set(ranking().map(r => r.rank)); STEPS = [null, ...[3, 2, 1].filter(r => have.has(r)).map(r => [r])]; }
 const nextLabel = () => STEPS[resStep + 1] ? `${STEPS[resStep + 1][0]}位 発表 ▶` : 'おしまい';
+// 結果発表のカードを、同点の全員が画面に入り、ボタンに重ならない大きさまで縮める。入りきるときは元の大きさのまま
+function fitResult() {
+  const box = $('result'), body = $('result-body'), places = body.querySelector('.places');
+  body.style.removeProperty('--k'); box.classList.remove('tight');
+  if (!places || !box.classList.contains('show')) return;
+  places.classList.remove('compact');
+  const H = box.clientHeight, wide = box.clientWidth * .96, ctlH = box.querySelector('.ctl').offsetHeight;   // 映す画面はボタンが無いので 0
+  const foot = ctlH ? ctlH + H * .03 + 14 : H * .03;   // 下に空けておく高さ
+  const widthOk = () => [...places.children].every(c => c.offsetWidth <= wide);
+  if (body.offsetHeight <= H - 2 * Math.max(foot, body.offsetWidth * .035 + 24) && widthOk()) return;   // 題名が傾いて揺れる分の余白も見込む
+  box.style.setProperty('--foot', foot + 'px'); box.classList.add('tight');
+  const shrink = min => { for (let k = 1; k >= min; k -= .02) {
+    body.style.setProperty('--k', k.toFixed(2));
+    if (body.offsetHeight <= H - 28 - foot && widthOk()) return true;
+  } return false; };
+  if (shrink(.7)) return;
+  places.classList.add('compact'); shrink(.15);
+}
+addEventListener('resize', fitResult);
+document.fonts?.addEventListener('loadingdone', fitResult);   // 文字の形が後から届くと幅が変わるので測り直す
 function showResult(html) {
-  $('result-body').innerHTML = html; $('result').classList.add('show');
+  $('result-body').innerHTML = html; $('result').classList.add('show'); fitResult();
   if (bc && !SCREEN) bc.postMessage({ result: html });
 }
 function resultStep() {
@@ -989,7 +1021,7 @@ if (SCREEN) {
   document.title = 'イントロクイズ（映す画面）';
   bc && (bc.onmessage = e => {
     const m = e.data; if (m.hello) return;
-    if ('result' in m) { if (m.result) { $('result-body').innerHTML = m.result; $('result').classList.add('show'); } else $('result').classList.remove('show'); return; }
+    if ('result' in m) { if (m.result) { $('result-body').innerHTML = m.result; $('result').classList.add('show'); fitResult(); } else $('result').classList.remove('show'); return; }
     $('status').textContent = m.status; $('status').className = m.cls;
     setCenter(m.center); $('order').innerHTML = m.order; $('rows').innerHTML = m.rows; fitBoard(false);
     $('q-no').textContent = m.qno; $('q-total').textContent = m.qtotal; if (m.pcount) $('pcount').textContent = m.pcount;
