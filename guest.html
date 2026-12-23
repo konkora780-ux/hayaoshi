@@ -32,8 +32,13 @@ body { background:var(--bg); color:var(--text); font-family:var(--font); min-hei
 .buzz-rank { font-size:52px; line-height:1; display:none; animation:rankPop .4s cubic-bezier(.34,1.56,.64,1); }
 @keyframes rankPop { from{transform:scale(.3);opacity:0} to{transform:scale(1);opacity:1} }
 .buzz-rank-label { font-size:14px; font-weight:700; display:none; opacity:.8; }
-.buzz-btn.pressed, .buzz-btn.ok, .buzz-btn.ng { pointer-events:none; box-shadow:none; }
+.buzz-btn.pressed, .buzz-btn.turn, .buzz-btn.ok, .buzz-btn.ng { pointer-events:none; box-shadow:none; }
 .buzz-btn.pressed { background:var(--surface) !important; border:6px solid var(--c); }
+.buzz-btn.turn { background:var(--accent) !important; color:#000; }
+.buzz-btn.turn .buzz-rank { font-size:92px; font-weight:900; display:block; }
+.buzz-btn.turn .buzz-rank-label, .buzz-btn.ng .buzz-rank-label { display:block; opacity:1; }
+.buzz-btn.turn .buzz-label { font-size:30px; }
+.buzz-btn .buzz-rank:empty, .buzz-btn .buzz-rank-label:empty { display:none !important; }
 .buzz-btn.ok { background:#1b8f3a !important; }
 .buzz-btn.ng { background:#4a2a2e !important; }
 .buzz-btn.pressed .buzz-label, .buzz-btn.ok .buzz-label, .buzz-btn.ng .buzz-label { font-size:30px; }
@@ -87,8 +92,16 @@ const MEDALS = ['🥇','🥈','🥉'];
 let myId = null, myColor = '#888', myName = '', hasPressed = false, ws = null, kicked = false, joined = false, retryTimer = null;
 let lastState = { phase:'waiting', players:{}, pressOrder:[] }, me = { pt:null, result:null }, returning = false;
 function genId() { return Math.random().toString(36).slice(2,10); }
-myId = sessionStorage.getItem('buzz-id') || genId();
-sessionStorage.setItem('buzz-id', myId);
+// 参加者ID。タブを複製するとIDも写ってしまうので、「このIDを使用中」の印（Web Locks。タブを閉じると自動で外れる）で見分ける
+function hold(id, ms) {   // 印を取れたら true。ほかのタブが使用中なら false
+  if (!navigator.locks) return Promise.resolve(true);
+  return new Promise(ok => {
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms);
+    navigator.locks.request('buzz-' + id, { signal: ac.signal }, () => { clearTimeout(timer); ok(true); return new Promise(() => {}); })
+      .catch(() => ok(false));
+  });
+}
+function renewId() { myId = genId(); sessionStorage.setItem('buzz-id', myId); hold(myId, 1000); }
 const $ = id => document.getElementById(id);
 // 名前の保存：このタブでは更新しても自動で再参加（session）。タブを閉じた後は、名前を入力欄に入れておく（local）
 const store = {
@@ -155,7 +168,9 @@ document.getElementById('join-btn').addEventListener('click', doJoin);
 document.getElementById('name-input').addEventListener('keydown', e => { if(e.key==='Enter') doJoin(); });
 function doJoin() {
   kicked = false; document.getElementById('err-msg').style.display = 'none';
-  myName = document.getElementById('name-input').value.trim() || 'ゲスト';
+  const name = $('name-input').value.trim() || 'ゲスト';
+  if (name !== myName) renewId();   // 別の名前なら別の参加者として入る（前の人の順番や正誤を引き継がない）
+  myName = name; me = { pt:null, result:null };
   connect();
 }
 document.getElementById('buzz-btn').addEventListener('pointerdown', e => {
@@ -176,8 +191,10 @@ function renderState(state) {
   let v;
   if (isOpen && !hasPressed) v = { btn:'', label:'押す！', st:'open', msg:'今すぐ押せ！' };
   else if (me.result === 'ok') v = { btn:'ok', big:'○', label:'正解！', sub:`＋${me.plus}点`, st:'ok', msg:'正解です！' };
-  else if (me.result === 'ng') v = { btn:'ng', big:'×', label:'不正解', st:'ng', msg:'ざんねん！' };
-  else if (hasPressed) v = { btn:'pressed', big: rank <= 3 ? MEDALS[i] : `${rank}位`, label:'受付済み', sub:`${rank}番目`, st:'pressed', msg:`${rank}番目に押しました！` };
+  else if (me.result === 'ng') v = { btn:'ng', big:'×', label:'不正解', sub:'この問題ではもう押せません', st:'ng', msg:'次の問題を待ってください' };
+  else if (me.turn && me.left === 0) v = { btn:'turn', label:'時間切れ！', sub:'判定を待っています', st:'pressed', msg:'あなたの番です' };
+  else if (me.turn) v = { btn:'turn', big: me.left ?? '', label:'あなたの番！', sub:'秒', st:'pressed', msg:`受付済み（${rank}番目）答えてください！` };
+  else if (hasPressed) v = { btn:'pressed', big: rank <= 3 ? MEDALS[i] : `${rank}位`, label:'受付済み', sub:`${rank}番目`, st:'pressed', msg: me.answering ? `${me.answering} さんが解答中です` : `${rank}番目に押しました！` };
   else v = { btn:'waiting-phase', label:'待機中', st:'waiting', msg:'ホストを待っています...' };
   if (me.winner && me.result !== 'ok' && !isOpen) v.msg = `${me.winner} さんが正解しました`;
   btn.className = 'buzz-btn ' + v.btn;
@@ -189,14 +206,23 @@ function renderState(state) {
   $('rename-btn').style.display = isOpen ? 'none' : '';   // 受付中の押しまちがいを防ぐ
 }
 // 画面を更新したとき：保存してある名前で自動的に再参加する
-fillName();
-if (store.get('auto')) {
-  myName = store.get('auto'); joined = true;
+(async () => {
+  const id = sessionStorage.getItem('buzz-id');
+  if (!id) { renewId(); fillName(); return; }
+  const mine = await hold(id, 1000);
+  if (joined || ws) return;   // 待っている間に自分で参加ボタンを押していたら、そちらを優先
+  if (!mine) {   // 元のタブが使用中＝複製されたタブ。別の参加者として名前を入れてもらう
+    renewId(); store.stopAuto();
+    $('join-note').innerHTML = '元のタブとは別の参加者になります。<br>空欄だと「ゲスト」で参加します。';
+    return;
+  }
+  myId = id;
+  if (!store.get('auto')) { fillName(); return; }
+  myName = store.get('auto'); joined = true; returning = true;
   $('my-name-display').textContent = myName;
   $('join').classList.remove('active'); $('game').classList.add('active');
-  returning = true;
   connect();
-}
+})();
 </script>
 </body>
 </html>

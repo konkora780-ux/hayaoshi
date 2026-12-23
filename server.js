@@ -70,14 +70,17 @@ let info = null;
 function sendMe(id) {
   const ws = sockets[id], p = state.players[id];
   if (!ws || !p || ws.readyState !== 1) return;
-  const me = { pt: null, result: null, plus: 0, winner: null };   // pt が null なら得点を表示しない（/host で使うとき）
+  const me = { pt: null, result: null, plus: 0, winner: null, turn: false, left: null, answering: null };   // pt が null なら得点を表示しない（/host で使うとき）
   if (info) {
     me.pt = Object.hasOwn(info.scores, p.name) ? info.scores[p.name] : 0;
     if (info.winnerId === id) { me.result = 'ok'; me.plus = info.plus; }
     else if (info.wrong.includes(id)) me.result = 'ng';
     me.winner = info.winner;
+    if (info.answerId === id) { me.turn = true; me.left = info.left; }   // 自分の番：残り秒数も送る
+    else me.answering = info.answering;                                  // ほかの人の番：その人の名前
   }
-  ws.send(JSON.stringify({ type: 'me', me }));
+  const str = JSON.stringify({ type: 'me', me });
+  if (str !== ws.lastMe) { ws.lastMe = str; ws.send(str); }   // 変わったときだけ送る（毎秒全員に送らない）
 }
 function sendMeAll() { Object.keys(state.players).forEach(sendMe); }
 
@@ -113,7 +116,8 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'info') {   // 先生用画面（/intro）から：得点と正誤
       if (playerId !== '__host__' || !msg.scores || !Array.isArray(msg.wrong)) return;
       ws.sentInfo = true;
-      info = { scores: msg.scores, wrong: msg.wrong, winnerId: msg.winnerId, winner: msg.winner, plus: msg.plus };
+      info = { scores: msg.scores, wrong: msg.wrong, winnerId: msg.winnerId, winner: msg.winner, plus: msg.plus,
+        answerId: msg.answerId, answering: msg.answering, left: msg.left };
       sendMeAll();
     } else if (msg.type === 'open') {
       if (!ws.sentInfo && info) { info = null; sendMeAll(); }   // /host で使うときは前のクイズの得点を出さない

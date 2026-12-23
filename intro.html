@@ -383,12 +383,13 @@ function connect() {
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.type === 'state') { state = m.state; onState(); } };
 }
 const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
-// 得点と正誤をサーバーへ送る（参加者のスマホに本人の分だけ表示される）。変わったときだけ送る
+// 得点・正誤・今の解答者と残り秒数をサーバーへ送る（参加者のスマホに本人の分だけ表示される）。変わったときだけ送る
 let lastInfo = '';
 function sendInfo() {
   if (!ws || ws.readyState !== 1) return;
-  const done = solved && !testMode;
-  const o = { type:'info', scores, wrong: testMode ? [] : [...wrongIds], winnerId: done ? winnerId : null, winner: done ? winner : null, plus: done ? winPt : 0 };
+  const done = solved && !testMode, a = answerer();
+  const o = { type:'info', scores, wrong: testMode ? [] : [...wrongIds], winnerId: done ? winnerId : null, winner: done ? winner : null, plus: done ? winPt : 0,
+    answerId: a ? a.id : null, answering: a ? a.name : null, left: a && cdFor === a.id ? cdLeft : null };
   const str = JSON.stringify(o);
   if (str !== lastInfo) { lastInfo = str; send(o); }
 }
