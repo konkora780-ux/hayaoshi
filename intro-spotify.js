@@ -123,19 +123,34 @@
   Sp.devices = async function () { return (await api('GET', '/me/player/devices')).devices || []; };
 
   // ---- 再生・一時停止 ----
+  // Spotifyへの指示は1つずつ順番に送る。「流して」の返事を待つ間に「止めて」が来ても、必ず後から止めるため
+  let wantOn = false;       // 最後に出した指示が「流す」か（返事を待っている間も true）
+  let stopUntil = 0;        // 止めた直後の3秒間：遅れて鳴り始めたら止め直す
+  let seq = 0, last = Promise.resolve();
+  function order(on, path, body) {
+    const my = ++seq, prev = last;
+    wantOn = on; if (!on) stopUntil = Date.now() + 3000;
+    const run = (async () => {
+      await Promise.race([prev, new Promise(r => setTimeout(r, 5000))]);   // 前の指示の返事を待つ（通信が固まっても5秒まで）
+      if (my !== seq) return;   // 待つ間に新しい指示が出ていたら、古い指示は送らない
+      try { await api('PUT', path + '?device_id=' + encodeURIComponent(Sp.deviceId || ''), body); }
+      catch (e) { if (on && my === seq) wantOn = false; throw e; }
+      if (on && my === seq) { Sp.playing = true; Sp.onChange(); }
+    })();
+    last = run.catch(() => {});
+    return run;
+  }
   Sp.play = async function (uri) {   // 曲の最初から再生
-    if (Sp.player) { try { await Sp.player.activateElement(); } catch {} }
-    await api('PUT', '/me/player/play?device_id=' + encodeURIComponent(Sp.deviceId || ''), { uris: [uri], position_ms: 0 });
-    Sp.playing = true; Sp.onChange();
+    if (Sp.player) { try { Sp.player.activateElement().catch(() => {}); } catch {} }
+    await order(true, '/me/player/play', { uris: [uri], position_ms: 0 });
   };
   Sp.pause = async function () {
-    if (!Sp.playing) return;
+    if (!Sp.playing && !wantOn) return;
     Sp.playing = false; Sp.onChange();
-    try { await api('PUT', '/me/player/pause?device_id=' + encodeURIComponent(Sp.deviceId || '')); } catch {}
+    try { await order(false, '/me/player/pause'); } catch {}
   };
   Sp.resume = async function () {    // 止めた所から続きを再生
-    await api('PUT', '/me/player/play?device_id=' + encodeURIComponent(Sp.deviceId || ''));
-    Sp.playing = true; Sp.onChange();
+    await order(true, '/me/player/play');
   };
 
   // ---- このブラウザをSpotifyの再生端末にする（PC/Macのブラウザのみ） ----
@@ -145,7 +160,11 @@
       getOAuthToken: cb => token().then(t => t && cb(t)) });
     player.addListener('ready', ({ device_id }) => { Sp.sdkDeviceId = device_id; Sp.ready = true; Sp.onChange(); });
     player.addListener('not_ready', () => { Sp.ready = false; Sp.onChange(); });
-    player.addListener('player_state_changed', s => { if (s) { Sp.playing = !s.paused; Sp.onChange(); } });
+    player.addListener('player_state_changed', s => {
+      if (!s) return;
+      if (!s.paused && !wantOn && Date.now() < stopUntil) { player.pause(); return; }   // 止めた後に遅れて鳴り始めた
+      Sp.playing = !s.paused; Sp.onChange();
+    });
     player.connect();
     Sp.player = player;
   };
