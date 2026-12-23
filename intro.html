@@ -482,7 +482,9 @@ const sfx = (() => {
       noise(a, o, t, delay + 0.45, 1.8, 0.4, 'highpass', 6000, 0.7);
     },
   };
-  const run = (name, ...args) => { const a = ctx(); B[name](a, bus, a.currentTime + 0.02, ...args); };
+  const run = (name, ...args) => {
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;   // 再読み込み直後はまだ音を出せない。ためておくと後でまとめて鳴るので鳴らさない
+    const a = ctx(); B[name](a, bus, a.currentTime + 0.02, ...args); };
   return {
     unlock: ctx,   // ボタン操作のときに音を出せる状態にしておく
     build: B,      // 音を書き出して確かめる用
@@ -500,12 +502,32 @@ const answerer = () => (solved || testMode) ? null : (state.pressOrder.find(p =>
 
 const CD_SEC = 10;   // 解答の制限時間（秒）
 let cdFor = null, cdLeft = 0, cdTimer = null;
+// 再読み込みしても続きから表示できるよう、この問題の状態をこのタブに保存する（新しく開いたタブは参加QRから始まる）
+const LIVE = 'intro-quiz-live';
+function saveLive() {
+  if (SCREEN) return;
+  try { sessionStorage.setItem(LIVE, JSON.stringify({ joinMode, solved, winner, winnerId, winPt, testMode, testCount, rankHidden,
+    wrong: [...wrongIds], last: lastAnswerer && lastAnswerer.id, cdFor, cdLeft, at: Date.now() })); } catch {}
+}
+function restoreLive() {
+  let v; try { v = JSON.parse(sessionStorage.getItem(LIVE)); } catch {}
+  if (!v || SCREEN) return;
+  ({ joinMode, solved, winner, winnerId, winPt, testMode, testCount, rankHidden } = v);
+  wrongIds = new Set(v.wrong); lastAnswerer = v.last ? { id: v.last } : null;
+  if (rankHidden) $('hide-btn').textContent = '👀 順位を映す';
+  if (v.cdFor) {   // 読み込み中に過ぎた分を引いて、残り秒数の続きから数える
+    cdFor = v.cdFor; cdLeft = Math.max(0, v.cdLeft - Math.floor((Date.now() - v.at) / 1000));
+    if (cdLeft > 0) startCd();
+  }
+}
 function stopCd() { clearInterval(cdTimer); cdTimer = null; cdFor = null; }
 function syncCd() {   // 解答者が変わったらカウントダウンを始め直す
   const a = answerer();
   if (!a) { stopCd(); return; }
   if (cdFor === a.id) return;
-  stopCd(); cdFor = a.id; cdLeft = CD_SEC;
+  stopCd(); cdFor = a.id; cdLeft = CD_SEC; startCd();
+}
+function startCd() {
   cdTimer = setInterval(() => {
     cdLeft--;
     if (cdLeft > 0) { sfx.tick(cdLeft <= 3); }
@@ -587,7 +609,7 @@ function render() {
   $('peek').textContent = s ? `答え：${s.name}${s.artist ? '／' + s.artist : ''}` : '';
   $('peek-btn').textContent = peekOn ? '👀 答えを隠す' : '👀 答え';
   renderBoard();
-  save();
+  save(); saveLive();
   sendInfo();
 }
 
@@ -978,6 +1000,7 @@ if (SCREEN) {
   bc && (bc.onmessage = e => { if (e.data.hello) render(); });
   Sp.onChange = render;
   Sp.init();
+  restoreLive();
   prepSong();
   render();
   connect();
