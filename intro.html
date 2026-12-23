@@ -80,6 +80,7 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
 .center.long { --px:clamp(20px,2.5vw,45px); }   /* 長い名前：左右の余白を詰めて、その分名前を大きく見せる */
 .center.beside { flex-direction:row; gap:24px; }   /* 受付順の人数が多いとき：カウントを名前の横に置いて高さを空ける */
 .center.beside .cd, .center.beside .timeup { margin-top:0; white-space:nowrap; }
+.center.beside .timeup { padding:6px 12px; font-size:calc(clamp(28px,min(4vw,6vh),64px) * .6 * var(--k,1)); }   /* 横幅を取りすぎて名前が小さくならないように */
 .ring .lab { font-family:var(--disp); font-size:calc(clamp(16px,1.5vw,24px) * max(.7, var(--k,1))); letter-spacing:.2em; color:#fff;
   -webkit-text-stroke:1.5px var(--line); paint-order:stroke fill; }
 .ring .nm { font-family:var(--disp); font-size:calc(clamp(48px,min(9.5vw,13vh),160px) * var(--k,1) * var(--w,1)); line-height:1.15; white-space:nowrap; color:#fff;
@@ -98,6 +99,11 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
 .chip b { font-family:var(--disp); background:var(--c); color:#fff; width:calc(30px * var(--o,1)); height:calc(30px * var(--o,1)); border-radius:50%;
   display:grid; place-items:center; border:3px solid var(--line); font-size:calc(15px * var(--o,1)); }
 .chip.wrong { opacity:.4; text-decoration:line-through; }
+/* 低い画面で大勢が押し、縮めても入りきらないときだけ：札の余白を詰めて段数と高さを減らす（文字の大きさは同じ） */
+.stage:has(.order.dense) { padding:12px 14px; }
+.order.dense { gap:3px; min-height:0; margin-top:10px; }
+.order.dense .chip { gap:3px; padding:0 7px 0 2px; border-width:2px; box-shadow:none; line-height:16px; }
+.order.dense .chip b { width:14px; height:14px; border:none; font-size:9px; }
 
 /* ランキング */
 .board { border-radius:36px; background:var(--yellow); border:5px solid var(--line); box-shadow:10px 10px 0 var(--line);
@@ -652,9 +658,13 @@ function fitBoard(oneCol) {
 }
 addEventListener('resize', () => { fitBoard(boardOneCol); fitAnswer(); });
 // 解答者の名前を1行に収め、ANSWERの見出し・カウント・受付順と重ならない大きさまで縮める。入りきるときは元の大きさのまま
+let fitKey = '';   // 前回計算したときの条件。同じなら計算し直さない（毎秒の更新で画面を重くしないため）
 function fitAnswer() {
-  const c = $('center'), ring = c.querySelector('.ring'), order = $('order');
-  ['--k', '--w'].forEach(v => c.style.removeProperty(v)); order.style.removeProperty('--o'); c.classList.remove('long', 'beside');
+  const c = $('center'), ring = c.querySelector('.ring'), order = $('order'), stage = c.parentElement;
+  const key = ring ? [stage.clientWidth, stage.clientHeight, ring.textContent, order.textContent, !!c.querySelector('.cd'), !!c.querySelector('.timeup')].join('|') : '';
+  if (key && key === fitKey) return;
+  fitKey = key;
+  ['--k', '--w'].forEach(v => c.style.removeProperty(v)); order.style.removeProperty('--o'); order.classList.remove('dense'); c.classList.remove('long', 'beside');
   if (!ring) return;
   const nm = ring.querySelector('.nm'), cd = c.querySelector('.cdwrap');
   const fits = k => {
@@ -668,21 +678,29 @@ function fitAnswer() {
     const tilt = Math.max(0, ring.offsetWidth * .0175 + ring.offsetHeight * .015 - 6);   // 名前の枠が傾いて揺れる分
     return (beside ? Math.max(ring.offsetHeight, cd.offsetHeight) : ring.offsetHeight + cd.offsetHeight) + tilt * 2 <= c.clientHeight;
   };
-  // まず名前とカウントを縮める。それでも足りないとき（受付順の人数が多いとき）は受付順の札も小さくし、
-  // カウントを名前の下・横のどちらに置くか、名前が大きく見えるほうを選ぶ
-  for (const [o, min] of [[1, .7], [.85, .7], [.7, .6], [.5, .3]]) {
-    order.style.setProperty('--o', o);
+  // まず名前とカウントだけを縮める。それで足りないときは受付順の札も小さくし、カウントを名前の下・横のどちらに置くかも含めて、
+  // 名前がいちばん大きく見える並べ方を選ぶ（差がわずかなら札が大きいほう）。どれも入りきらないときだけ札の余白を詰める（dense）
+  const place = (o, beside, dense) => { order.style.setProperty('--o', o); order.classList.toggle('dense', dense); c.classList.toggle('beside', beside); };
+  const maxK = min => {   // 収まる範囲でいちばん大きい縮小率（半分ずつ絞り込んで探す）
+    if (fits(1)) return 1;
+    if (!fits(min)) return 0;
+    let ok = min, ng = 1;
+    while (ng - ok > .015) { const m = (ok + ng) / 2; if (fits(m)) ok = m; else ng = m; }
+    fits(ok); return ok;
+  };
+  place(1, false, false);
+  if (maxK(.7)) return;
+  for (const dense of [false, true]) {
     let best = null;
-    for (const beside of o < 1 ? [false, true] : [false]) {
-      c.classList.toggle('beside', beside);
-      let k = 1; while (k >= min && !fits(k)) k -= .02;
-      const size = k * c.style.getPropertyValue('--w');
-      if (k >= min && (!best || size > best.size)) best = { beside, k, size };
+    for (const o of dense ? [.5] : [1, .85, .7, .5]) for (const beside of [false, true]) {
+      place(o, beside, dense);
+      const k = maxK(.3), size = k * c.style.getPropertyValue('--w');
+      if (k && (!best || size > best.size * 1.1)) best = { o, beside, k, size };
     }
-    if (best) { c.classList.toggle('beside', best.beside); fits(best.k); return; }
+    if (best) { place(best.o, best.beside, dense); fits(best.k); return; }
   }
 }
-document.fonts?.addEventListener('loadingdone', fitAnswer);   // 文字の形が後から届くと幅が変わるので測り直す
+document.fonts?.addEventListener('loadingdone', () => { fitKey = ''; fitAnswer(); });   // 文字の形が後から届くと幅が変わるので測り直す
 function renderBoard(bumpName) {
   $('pcount').textContent = `参加 ${Object.keys(scores).length}人`;   // ランキングに並んでいる人数（前から参加していた人も数える）
   const online = new Set(Object.values(state.players).map(p => p.name));
