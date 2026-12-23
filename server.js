@@ -65,6 +65,22 @@ function broadcast(msg) {
   wss.clients.forEach(c => { if (c.readyState === 1) c.send(str); });
 }
 
+// 先生用画面から届いた「得点・正誤」。参加者には本人の分だけを送る（ほかの人の得点は送らない）
+let info = null;
+function sendMe(id) {
+  const ws = sockets[id], p = state.players[id];
+  if (!ws || !p || ws.readyState !== 1) return;
+  const me = { pt: null, result: null, plus: 0, winner: null };   // pt が null なら得点を表示しない（/host で使うとき）
+  if (info) {
+    me.pt = Object.hasOwn(info.scores, p.name) ? info.scores[p.name] : 0;
+    if (info.winnerId === id) { me.result = 'ok'; me.plus = info.plus; }
+    else if (info.wrong.includes(id)) me.result = 'ng';
+    me.winner = info.winner;
+  }
+  ws.send(JSON.stringify({ type: 'me', me }));
+}
+function sendMeAll() { Object.keys(state.players).forEach(sendMe); }
+
 function broadcastState() {
   broadcast({ type: 'state', state });
 }
@@ -81,23 +97,31 @@ wss.on('connection', (ws) => {
       playerId = msg.id;
       const color = colorOf[playerId] || (colorOf[playerId] = COLORS[colorIdx++ % COLORS.length]);
       // 同じ名前の人がすでにいたら「たなか2」のように番号を付ける（点数が混ざらないように）
-      const base = String(msg.name || 'ゲスト').trim().slice(0, 10) || 'ゲスト';
+      const base = String(msg.name || 'ゲスト').trim().slice(0, 12) || 'ゲスト';
       const taken = new Set(Object.entries(state.players).filter(([id]) => id !== playerId).map(([, p]) => p.name));
       let name = base, k = 2;
       while (taken.has(name)) name = base + k++;
       const old = sockets[playerId];
       state.players[playerId] = { name, color };
       sockets[playerId] = ws;
-      if (old && old !== ws) { try { old.close(); } catch {} }   // 前の接続が残っていたら閉じる
+      if (old && old !== ws) { try { old.close(4001); } catch {} }   // 前の接続が残っていたら閉じる（4001＝別の画面で参加した印）
       ws.send(JSON.stringify({ type: 'joined', id: playerId, color, name }));
       broadcastState();
+      sendMe(playerId);
     } else if (msg.type === 'host') {
       playerId = '__host__';
+    } else if (msg.type === 'info') {   // 先生用画面（/intro）から：得点と正誤
+      if (playerId !== '__host__' || !msg.scores || !Array.isArray(msg.wrong)) return;
+      ws.sentInfo = true;
+      info = { scores: msg.scores, wrong: msg.wrong, winnerId: msg.winnerId, winner: msg.winner, plus: msg.plus };
+      sendMeAll();
     } else if (msg.type === 'open') {
+      if (!ws.sentInfo && info) { info = null; sendMeAll(); }   // /host で使うときは前のクイズの得点を出さない
       state.phase = 'open';
       state.pressOrder = [];
       broadcastState();
     } else if (msg.type === 'reset') {
+      if (!ws.sentInfo && info) { info = null; sendMeAll(); }   // /host で使うときは前のクイズの得点を出さない
       state.phase = 'waiting';
       state.pressOrder = [];
       broadcastState();
