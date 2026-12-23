@@ -85,14 +85,15 @@ main { flex:1; min-height:0; display:grid; grid-template-columns:1fr minmax(280p
   -webkit-text-stroke:1.5px var(--line); paint-order:stroke fill; }
 .ring .nm { font-family:var(--disp); font-size:calc(clamp(48px,min(9.5vw,13vh),160px) * var(--k,1) * var(--w,1)); line-height:1.15; white-space:nowrap; color:#fff;
   -webkit-text-stroke:6px var(--line); paint-order:stroke fill; text-shadow:6px 6px 0 var(--line); }
-/* 正解の曲 */
+/* 正解の曲（--r：長い曲名を枠に収めるための縮小率。1＝元の大きさ。fitReveal が決める） */
 .reveal { display:flex; align-items:center; gap:clamp(18px,2.5vw,40px); animation:pop .55s cubic-bezier(.34,1.8,.64,1); text-align:left; }
-.reveal img { width:clamp(140px,18vw,300px); aspect-ratio:1; border-radius:24px; object-fit:cover;
+.reveal img { flex-shrink:0; width:calc(clamp(140px,18vw,300px) * max(.45, var(--r,1))); aspect-ratio:1; border-radius:24px; object-fit:cover;
   border:5px solid var(--line); box-shadow:10px 10px 0 var(--line); transform:rotate(-4deg); }
-.reveal .t { font-family:var(--disp); font-size:clamp(36px,4.6vw,76px); line-height:1.2; }
-.reveal .a { font-size:clamp(18px,2vw,32px); font-weight:900; color:var(--sub); margin-top:8px; }
-.reveal .who { display:inline-block; margin-top:18px; font-family:var(--disp); font-size:clamp(18px,1.8vw,28px); color:#fff;
+.reveal .t { font-family:var(--disp); font-size:calc(clamp(36px,4.6vw,76px) * var(--r,1)); line-height:1.2; }
+.reveal .a { font-size:calc(clamp(18px,2vw,32px) * max(.6, var(--r,1))); font-weight:900; color:var(--sub); margin-top:8px; }
+.reveal .who { display:inline-block; margin-top:calc(18px * max(.5, var(--r,1))); font-family:var(--disp); font-size:calc(clamp(18px,1.8vw,28px) * max(.6, var(--r,1))); color:#fff;
   padding:8px 22px; border-radius:999px; background:var(--ok); border:4px solid var(--line); box-shadow:4px 4px 0 var(--line); }
+.center.wrap .reveal > div { min-width:0; overflow-wrap:anywhere; }   /* 縮めても横に入らない長い英単語だけ、途中で改行する */
 .order { display:flex; flex-wrap:wrap; gap:calc(10px * var(--o,1)); justify-content:center; min-height:46px; margin-top:16px; }
 .chip { display:flex; align-items:center; gap:8px; font-weight:900; font-size:max(11px, calc(clamp(14px,1.3vw,20px) * var(--o,1)));
   padding:calc(6px * var(--o,1)) calc(16px * var(--o,1)) calc(6px * var(--o,1)) calc(6px * var(--o,1)); border-radius:999px; background:#fff; border:3px solid var(--line); box-shadow:3px 3px 0 var(--line); }
@@ -671,8 +672,8 @@ function fitAnswer() {
   const key = ring ? [stage.clientWidth, stage.clientHeight, ring.textContent, order.textContent, !!c.querySelector('.cd'), !!c.querySelector('.timeup')].join('|') : '';
   if (key && key === fitKey) return;
   fitKey = key;
-  ['--k', '--w', '--t'].forEach(v => c.style.removeProperty(v)); order.style.removeProperty('--o'); order.classList.remove('dense'); c.classList.remove('long', 'beside', 'dense');
-  if (!ring) { fitTest(c, order); return; }
+  ['--k', '--w', '--t', '--r'].forEach(v => c.style.removeProperty(v)); order.style.removeProperty('--o'); order.classList.remove('dense'); c.classList.remove('long', 'beside', 'dense', 'wrap');
+  if (!ring) { fitTest(c, order); fitReveal(c, order); return; }
   const nm = ring.querySelector('.nm'), cd = c.querySelector('.cdwrap');
   const fits = k => {
     c.style.setProperty('--k', k); c.style.setProperty('--w', 1); c.classList.remove('long');
@@ -717,6 +718,16 @@ function fitTest(c, order) {
       c.style.setProperty('--t', k.toFixed(2)); order.style.setProperty('--o', k.toFixed(2));
       if (fits()) return;
     }
+  }
+}
+// 正解の曲：曲名や歌手名が長くて枠に入りきらないとき、収まる大きさまで文字とジャケットを縮める
+function fitReveal(c, order) {
+  const box = c.querySelector('.reveal'); if (!box) return;
+  const fits = () => box.offsetHeight + 12 <= c.clientHeight && box.offsetWidth <= c.clientWidth && box.scrollWidth <= box.clientWidth + 1;   // 12 はジャケットの傾きの分
+  if (fits()) return;
+  for (const [min, dense, wrap] of [[.6, false, false], [.45, true, false], [.3, true, true]]) {   // 足りないときは、空いている受付順の場所も使う（dense）
+    order.classList.toggle('dense', dense); c.classList.toggle('wrap', wrap);
+    for (let k = 1; k >= min; k -= .03) { c.style.setProperty('--r', k.toFixed(2)); if (fits()) return; }
   }
 }
 document.fonts?.addEventListener('loadingdone', () => { fitKey = ''; fitAnswer(); });   // 文字の形が後から届くと幅が変わるので測り直す
