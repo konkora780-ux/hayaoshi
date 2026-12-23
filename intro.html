@@ -846,7 +846,12 @@ $('ng-btn').onclick = async () => {
   if (!lastAnswerer) { try { await resumeSong(song()); } catch (e) { playErr(e); } }
 };
 $('pp-btn').onclick = () => (isPlaying() ? Promise.resolve(stopMusic()) : resumeSong(song())).catch(playErr);
-$('next-btn').onclick = () => { if (isOver()) return; qIndex++; newQuestion(); };
+let nextAt = -Infinity;   // 「次の問題」を最後に押した時刻
+$('next-btn').onclick = () => {
+  const now = performance.now(), again = now - nextAt < 1000; nextAt = now;
+  if (again || isOver()) return;   // 1秒以内にまた押されたら、押しまちがいとして無視する（1問飛ばないように）
+  qIndex++; newQuestion();
+};
 $('skip-btn').onclick = () => { if (isOver()) return; qIndex++; newQuestion(); };
 $('prev-btn').onclick = () => { if (qIndex > 0) qIndex--; newQuestion(); };
 
