@@ -256,6 +256,106 @@ body.screen .dock, body.screen .ibtn, body.screen .dot, body.screen #clear-btn, 
 body.screen main { padding-bottom:30px; }
 .peek { position:absolute; top:14px; right:16px; z-index:2; font-weight:900; font-size:14px; padding:6px 12px;
   border-radius:12px; background:#fff3b0; border:3px solid var(--line); max-width:60%; text-align:left; }
+
+/* ===== 3D風の重ね着スタイル（今のデザインの後ろに足すだけ。配色・配置・文字は今のまま） =====
+   --side：横の面（厚み）の色、--d：厚み、--b：外枠の太さ */
+:root { --ground:rgba(36,33,74,.38); }
+.stage,.board,.qpill,.ibtn,.status,.ring,.reveal .who,.chip,.row,.btn,.cd,.rules,.timeup,.join .qr,.join .n,.tchip.on,.result .place,dialog {
+  --side:#c9c6e6; --d:8px; --b:4px;
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.75), inset 0 -4px 6px rgba(36,33,74,.13),
+    0 var(--d) 0 calc(var(--b) * -1) var(--side), 0 var(--d) 0 0 var(--line),
+    0 calc(var(--d) * 1.9) calc(var(--d) * 1.5) calc(var(--d) * -.2) var(--ground); }
+
+/* 背景：水玉をふくらんだ粒に、まわりを少し暗くして奥行きを出す */
+body { background-image:
+    radial-gradient(circle at 50% 42%, transparent 45%, rgba(20,60,140,.30) 100%),
+    radial-gradient(circle at 44% 40%, rgba(255,255,255,.95) 0 2px, rgba(255,255,255,.55) 3.5px, transparent 4.5px),
+    radial-gradient(circle at 54% 60%, rgba(20,70,150,.18) 3px, transparent 6px);
+  background-size:100% 100%, 34px 34px, 34px 34px; }
+
+/* 大きなパネル：左右から中央へ少し向き合わせる */
+main { perspective:1500px; }
+.stage { --d:16px; --b:5px; transform:rotateY(3.2deg) rotateX(1.2deg); transform-origin:50% 50%;
+  background-image:linear-gradient(180deg,#fff 55%,#e9e7f8); }
+.board { --d:16px; --b:5px; --side:#d99a00; transform:rotateY(-6deg) rotateX(1.2deg); transform-origin:50% 50%;
+  background-image:linear-gradient(180deg,#ffe777,#ffd93d 40%,#f8c21f); }
+/* 角の丸 → 球 */
+.stage::before { opacity:1; background:radial-gradient(circle at 62% 60%, #fffbe0 0 3%, #ffe97e 16%, #ffd93d 48%, #e9a800 82%, #c98600); box-shadow:0 14px 22px rgba(36,33,74,.25); }
+.stage::after { opacity:1; background:radial-gradient(circle at 36% 26%, #fff 0 3%, #ffc4e0 14%, #ff9ccb 45%, #ee6aa8 80%, #cf4788); box-shadow:0 -4px 26px rgba(36,33,74,.22); }
+
+/* ロゴと大きな文字：厚みのある立体文字 */
+.logo { text-shadow:0 1px 0 #17153a,0 2px 0 #17153a,0 3px 0 #17153a,0 4px 0 #17153a,0 5px 0 #17153a,0 6px 0 #17153a,0 11px 9px rgba(36,33,74,.45); }
+.logo .c1 { text-shadow:0 1px 0 #b01f68,0 2px 0 #b01f68,0 3px 0 #b01f68,0 4px 0 #b01f68,0 5px 0 var(--line),0 6px 0 var(--line),0 11px 9px rgba(36,33,74,.45); }
+.logo .c2 { text-shadow:0 1px 0 #a9a5d6,0 2px 0 #a9a5d6,0 3px 0 #a9a5d6,0 4px 0 #a9a5d6,0 5px 0 var(--line),0 6px 0 var(--line),0 11px 9px rgba(36,33,74,.45); }
+.logo .c3 { text-shadow:0 1px 0 #12946a,0 2px 0 #12946a,0 3px 0 #12946a,0 4px 0 #12946a,0 5px 0 var(--line),0 6px 0 var(--line),0 11px 9px rgba(36,33,74,.45); }
+.big-q { text-shadow:0 3px 0 #b01f68,0 6px 0 #b01f68,0 9px 0 #b01f68,0 12px 0 #b01f68,0 15px 0 #b01f68,0 18px 0 #b01f68,0 20px 0 var(--line),0 22px 0 var(--line),0 34px 20px rgba(36,33,74,.35); }
+.ring .nm { --s:color-mix(in srgb, var(--c), #17153a 45%);
+  text-shadow:0 2px 0 var(--line),0 4px 0 var(--line),0 6px 0 var(--line),0 8px 0 var(--line),0 10px 0 var(--s),0 16px 10px rgba(0,0,0,.35); }
+.result .ttl { text-shadow:0 2px 0 var(--line),0 4px 0 var(--line),0 6px 0 var(--line),0 8px 0 var(--line),0 10px 0 var(--line),0 12px 0 var(--line),0 22px 14px rgba(120,70,0,.45); }
+
+/* 上のボタン・札 */
+.qpill { --d:7px; background-image:linear-gradient(180deg,#fff 40%,#e4e1f6); }
+.ibtn { --d:6px; --b:3px; background-image:linear-gradient(180deg,#fff 35%,#e4e1f6); transition:transform .08s; }
+.ibtn:active { --d:2px; transform:translateY(4px); }
+.dot { box-shadow:inset 0 -3px 3px rgba(0,0,0,.25), inset 0 2px 2px rgba(255,255,255,.8), 0 3px 4px var(--ground); }
+.board h2 .pcount { box-shadow:inset 0 2px 3px rgba(36,33,74,.25); }
+.status { --d:7px; background-image:linear-gradient(180deg,rgba(255,255,255,.65),rgba(255,255,255,0) 50%,rgba(0,0,0,.10)); }
+.status.live { --side:#1786ad; } .status.ans { --side:#d99a00; } .status.win { --side:#a81623; }
+
+/* 下の大きなボタン：押すと沈む */
+.btn { --d:13px; background-image:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.12) 46%,rgba(0,0,0,0) 54%,rgba(0,0,0,.12)); transform:translateY(-4px); }
+.btn:active { --d:3px; transform:translateY(6px); }
+.b-ok { --side:#a81623; } .b-ng { --side:#1546a8; } .b-go { --side:#d99a00; }
+.b-sub { background-image:linear-gradient(180deg,#fff 40%,#e0ddf5); }
+
+/* イコライザー：円柱 */
+.eq i { position:relative; border-radius:14px / 9px; border-width:3px;
+  background-image:linear-gradient(90deg,rgba(0,0,0,.18),rgba(255,255,255,.65) 28%,rgba(255,255,255,0) 55%,rgba(0,0,0,.30)); box-shadow:0 12px 12px -4px var(--ground); }
+.eq i::before { content:''; position:absolute; left:-3px; right:-3px; top:-3px; height:16px; border-radius:50%; border:3px solid var(--line); background:inherit; background-image:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.35)); }
+
+/* 解答者・正解・カウント */
+.ring { --d:16px; --b:6px; --side:color-mix(in srgb, var(--c), #17153a 42%);
+  background-image:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.05) 48%,rgba(0,0,0,.16)); }
+.cd { --d:11px; --b:6px; background-image:radial-gradient(circle at 36% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 45%),radial-gradient(circle,transparent 45%,rgba(36,33,74,.22)); }
+.cd.hurry { --side:#a81623; } .timeup { --d:10px; --b:5px; --side:#a81623; background-image:linear-gradient(180deg,rgba(255,255,255,.4),transparent 55%); }
+.reveal { perspective:900px; }
+.reveal img { transform:rotateY(16deg) rotateX(4deg) rotate(-3deg);
+  box-shadow:1px 1px 0 var(--line),3px 3px 0 #4a4680,6px 6px 0 #4a4680,9px 9px 0 #4a4680,11px 11px 0 var(--line),22px 28px 26px var(--ground); }
+.reveal .t { text-shadow:0 1px 0 #c9c6e6,0 2px 0 #c9c6e6,0 3px 0 #c9c6e6,0 4px 0 #b3afd9,0 9px 9px rgba(36,33,74,.25); }
+.reveal .who { --d:8px; --side:#a81623; background-image:linear-gradient(180deg,rgba(255,255,255,.45),transparent 52%); }
+.chip { --d:5px; --b:3px; background-image:linear-gradient(180deg,#fff 40%,#e4e1f6); }
+.chip b { background-image:radial-gradient(circle at 36% 26%,rgba(255,255,255,.75),rgba(255,255,255,0) 50%); }
+.tchip.on { --d:calc(5px * var(--t,1)); --b:3px; --side:color-mix(in srgb, var(--c), #17153a 42%); background-image:linear-gradient(180deg,rgba(255,255,255,.42),transparent 55%); }
+
+/* ランキングの札 */
+.row { --d:6px; --b:3px; background-image:linear-gradient(180deg,#fff 45%,#e7e4f7); }
+.board.many .row { --d:5px; --b:2.5px; box-shadow:inset 0 2px 0 rgba(255,255,255,.75), 0 var(--d) 0 calc(var(--b) * -1) var(--side), 0 var(--d) 0 0 var(--line), 0 9px 7px -2px var(--ground); }
+.row .bar { box-shadow:inset 0 5px 5px rgba(255,255,255,.75), inset 0 -6px 6px rgba(200,40,120,.18); }
+.row .pt { text-shadow:0 1px 0 #b01f68,0 2px 0 #b01f68,0 3px 0 var(--line),0 6px 4px var(--ground); }
+
+/* 参加QR（読み取りやすいよう、QRの面には光や影を重ねない） */
+.join .qr { --d:14px; --b:6px; } .join .n { --d:8px; --side:#d99a00; background-image:linear-gradient(180deg,rgba(255,255,255,.6),transparent 55%); }
+
+/* 結果発表・ルール説明・○×・設定画面 */
+.result { background-image:radial-gradient(circle at 50% 45%,rgba(255,255,255,.35),transparent 45%,rgba(190,105,0,.42) 105%),repeating-conic-gradient(from 0deg at 50% 60%, #ffe98a 0 10deg, #ffd93d 10deg 20deg); }
+.rules, .result .place { --d:18px; --b:6px; background-image:linear-gradient(180deg,#fff 50%,#e4e1f6); }
+.result .place.first { --side:#b01f68; background-image:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,.05) 48%,rgba(0,0,0,.14)); }
+.result .place.first .nm { text-shadow:0 2px 0 var(--line),0 4px 0 var(--line),0 6px 0 var(--line),0 8px 0 var(--line),0 16px 10px rgba(0,0,0,.3); }
+.result .places.compact .place { --d:8px; --b:4px; box-shadow:0 var(--d) 0 calc(var(--b) * -1) var(--side), 0 var(--d) 0 0 var(--line), 0 14px 10px -2px var(--ground); }
+.result .places.compact .nm { text-shadow:none; }
+.flash.ok { --f:#a81623; } .flash.ng { --f:#1546a8; }
+.flash span { filter:drop-shadow(0 6px 0 var(--f)) drop-shadow(0 8px 0 var(--f)) drop-shadow(0 12px 0 var(--f)) drop-shadow(0 24px 18px rgba(36,33,74,.5)); }
+dialog { --d:14px; --b:5px; }
+/* 厚みの分だけ、すぐ下の物と重ならないように空ける */
+main { padding-bottom:28px; }
+.stage, .board { --d:13px; }
+.btn { --d:10px; transform:translateY(-6px); }
+.btn:active { --d:3px; transform:translateY(1px); }
+.result .credit { position:relative; margin-top:calc(1.2vh + 20px); }
+.result .btn { transform:none; } .result .btn:active { transform:translateY(7px); }
+/* 人数が多く行が細いときは、読みやすさを優先して数字の厚みをなくす */
+.board.many .row { --d:4px; } .board.many .row .pt { text-shadow:none; line-height:1; }
 </style>
 </head>
 <body>
