@@ -438,8 +438,8 @@ body.screen #roul-dlg #roul-msg { font-family:var(--disp); font-size:clamp(22px,
   <div class="field" style="align-items:center"><span style="font-weight:900;white-space:nowrap">出題する問題数</span>
     <input id="q-limit" type="number" min="1" inputmode="numeric" placeholder="空欄なら曲リストの全部" style="max-width:240px"><span style="font-weight:900">問</span></div>
   <div class="field" style="align-items:center;font-weight:900"><span style="white-space:nowrap">ボーナス問題：最後の</span>
-    <select id="bonus-n" style="flex:0 0 110px"><option value="0">なし</option><option value="1">1問</option><option value="2">2問</option><option value="3">3問</option><option value="4">4問</option><option value="5">5問</option></select>
-    <span>を</span><select id="bonus-pt" style="flex:0 0 100px"><option value="2">2点</option><option value="3">3点</option><option value="5">5点</option></select><span>にする</span></div>
+    <input id="bonus-n" type="number" min="1" inputmode="numeric" placeholder="空欄ならなし" style="flex:0 0 150px;min-width:0">
+    <span style="white-space:nowrap">問を</span><select id="bonus-pt" style="flex:0 0 100px"><option value="2">2点</option><option value="3">3点</option><option value="5">5点</option></select><span>にする</span></div>
   <div id="sp-search-area">
     <div class="sec">Spotifyで検索して追加</div>
     <div class="field"><input id="sq" placeholder="曲名やアーティスト名"><button class="ibtn" id="sq-btn">検索</button></div>
@@ -1142,10 +1142,10 @@ $('file-in').onchange = async e => {
 };
 $('manual-btn').onclick =() => { const v = $('manual').value.trim(); if (!v) return; songs.push({ name: v }); $('manual').value = ''; renderList(); render(); };
 $('q-limit').onchange = () => { const v = parseInt($('q-limit').value, 10); qLimit = v > 0 ? v : 0; $('q-limit').value = qLimit || ''; render(); };
-$('bonus-n').onchange = () => { bonusN = +$('bonus-n').value; render(); };
+$('bonus-n').onchange = () => { const v = parseInt($('bonus-n').value, 10); bonusN = v > 0 ? v : 0; $('bonus-n').value = bonusN || ''; render(); };
 $('bonus-pt').onchange = () => { bonusPt = +$('bonus-pt').value; render(); };
 $('list-btn').onclick = () => {
-  $('q-limit').value = qLimit || ''; $('bonus-n').value = bonusN; $('bonus-pt').value = bonusPt; renderList(); $('list-dlg').showModal(); };
+  $('q-limit').value = qLimit || ''; $('bonus-n').value = bonusN || ''; $('bonus-pt').value = bonusPt; renderList(); $('list-dlg').showModal(); };
 $('list-close').onclick = () => $('list-dlg').close();
 
 // ===== Spotify 設定 =====
@@ -1245,8 +1245,9 @@ const RULES = [
   'まだ押していない人は、続けてボタンを押せます',
   '最後に <b>結果発表</b> があります！',
 ];
+const bonusShown = () => totalQ() ? Math.min(bonusN, totalQ()) : bonusN;   // 全部の問題数より多く入力されたら、全部の問題数として説明する
 const rulesNow = () => bonusN > 0
-  ? RULES.slice(0, 4).concat([`最後の <b>${bonusN}問</b> はボーナス！ 正解で <b>${bonusPt}点</b>`], RULES.slice(4))
+  ? RULES.slice(0, 4).concat([`最後の <b>${bonusShown()}問</b> はボーナス！ 正解で <b>${bonusPt}点</b>`], RULES.slice(4))
   : RULES;
 $('rules-btn').onclick = () => {
   showResult(`<div class="ttl">ルール説明</div><ol class="rules">${rulesNow().map(r => `<li>${r}</li>`).join('')}</ol><div class="credit">音声：VOICEVOX:ずんだもん</div>`);
@@ -1254,7 +1255,7 @@ $('rules-btn').onclick = () => {
   const lines = ['イントロクイズの、ルールを説明します。']
     .concat(rulesNow().map(r => r.replace(/<[^>]+>/g, '').replace(/ /g, '')), ['それでは、がんばってください！']);
   // ずんだもんの録音済み音声を順に流す（ファイルの並びは lines と同じ）。読めないときはパソコンの声で読み上げる
-  const keys = ['intro', 'r1', 'r2', 'r3', 'r4'].concat(bonusN > 0 ? [`bonus${bonusN}-${bonusPt}`] : [], ['r5', 'r6', 'r7', 'end']);
+  const keys = ['intro', 'r1', 'r2', 'r3', 'r4'].concat(bonusN > 0 ? [`bonus${bonusShown()}-${bonusPt}`] : [], ['r5', 'r6', 'r7', 'end']);
   playVoices(keys, lines);
 };
 // ルール説明の音声ファイルを1つずつ順番に再生する（途中で閉じたら止める）
