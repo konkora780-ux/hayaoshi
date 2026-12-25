@@ -274,11 +274,10 @@ body { background-image:
     radial-gradient(circle at 54% 60%, rgba(20,70,150,.18) 3px, transparent 6px);
   background-size:100% 100%, 34px 34px, 34px 34px; }
 
-/* 大きなパネル：左右から中央へ少し向き合わせる */
-main { perspective:1500px; }
-.stage { --d:16px; --b:5px; transform:rotateY(3.2deg) rotateX(1.2deg); transform-origin:50% 50%;
+/* 大きなパネル（傾けると歪んで見えるので、まっすぐのまま厚みと影だけ付ける） */
+.stage { --d:16px; --b:5px;
   background-image:linear-gradient(180deg,#fff 55%,#e9e7f8); }
-.board { --d:16px; --b:5px; --side:#d99a00; transform:rotateY(-6deg) rotateX(1.2deg); transform-origin:50% 50%;
+.board { --d:16px; --b:5px; --side:#d99a00;
   background-image:linear-gradient(180deg,#ffe777,#ffd93d 40%,#f8c21f); }
 /* 角の丸 → 球 */
 .stage::before { opacity:1; background:radial-gradient(circle at 62% 60%, #fffbe0 0 3%, #ffe97e 16%, #ffd93d 48%, #e9a800 82%, #c98600); box-shadow:0 14px 22px rgba(36,33,74,.25); }
