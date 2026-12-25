@@ -355,6 +355,30 @@ main { padding-bottom:28px; }
 .result .btn { transform:none; } .result .btn:active { transform:translateY(7px); }
 /* 人数が多く行が細いときは、読みやすさを優先して数字の厚みをなくす */
 .board.many .row { --d:4px; } .board.many .row .pt { text-shadow:none; line-height:1; }
+
+/* シャッフル回数のルーレット（円盤は0〜10の11等分。0のマスの中心が真上から始まる） */
+#roul-dlg { width:min(460px,94vw); text-align:center; }
+.wheelbox { position:relative; width:min(320px,70vw,46vh); aspect-ratio:1; margin:24px auto 30px; container-type:inline-size; }
+.wheel { --a:calc(360deg / 11); overflow:hidden; position:absolute; inset:0; border-radius:50%; border:6px solid var(--line);
+  background:conic-gradient(from calc(var(--a) / -2), #8b5cf6 0 var(--a), #ff5ca8 0 calc(var(--a) * 2), #ffd93d 0 calc(var(--a) * 3), #3ee0a1 0 calc(var(--a) * 4), #4cc9f0 0 calc(var(--a) * 5), #ff8a3d 0 calc(var(--a) * 6), #ff5ca8 0 calc(var(--a) * 7), #ffd93d 0 calc(var(--a) * 8), #3ee0a1 0 calc(var(--a) * 9), #4cc9f0 0 calc(var(--a) * 10), #ff8a3d 0 calc(var(--a) * 11)); }
+.wheel span { position:absolute; inset:0; padding-top:5cqw; transform:rotate(calc(var(--i) * var(--a))); font-family:var(--disp); font-size:12cqw; line-height:1; color:#fff;
+  -webkit-text-stroke:4px var(--line); paint-order:stroke fill; }
+/* 厚み・影・つやは円盤と別に重ねる（一緒に回ると光の向きが変わってしまうため） */
+.wheelbox::before { content:''; position:absolute; inset:0; border-radius:50%; background:#4a4680; box-shadow:0 10px 0 #4a4680, 0 13px 0 var(--line), 0 24px 18px var(--ground); }
+.wheelbox::after { content:''; position:absolute; inset:6px; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle at 36% 22%,rgba(255,255,255,.55),transparent 42%); box-shadow:inset 0 -8px 14px rgba(36,33,74,.28); }
+.wheel-pin { position:absolute; z-index:2; left:50%; top:-20px; width:36px; height:40px; transform:translateX(-50%); background:var(--line); clip-path:polygon(0 0,100% 0,50% 100%); }
+.wheel-pin::after { content:''; position:absolute; inset:4px 7px 10px; background:var(--ok); clip-path:polygon(0 0,100% 0,50% 100%); }
+.wheel-hub { position:absolute; z-index:2; inset:34%; border-radius:50%; display:grid; place-items:center; border:5px solid var(--line); font-family:var(--disp); font-size:17cqw; line-height:1;
+  background:radial-gradient(circle at 36% 24%,#fff 30%,#dcd8f2); box-shadow:0 5px 8px var(--ground); }
+#roul-msg { min-height:1.7em; font-weight:900; font-size:18px; color:var(--ink); }
+/* 映す画面：ボタンを出さず、遠くからも見えるよう大きく映す */
+body.screen #roul-dlg { width:min(1000px,94vw); max-height:96vh; padding:2.5vh 24px; overflow:hidden; }
+body.screen #roul-dlg .dlg-foot { display:none; }
+body.screen #roul-dlg h3 { font-size:clamp(24px,5vh,54px); }
+body.screen #roul-dlg p { font-size:clamp(16px,2.8vh,30px); }
+body.screen #roul-dlg .wheelbox { width:min(60vh,70vw); margin:5vh auto 5vh; }
+body.screen #roul-dlg #roul-msg { font-family:var(--disp); font-size:clamp(22px,5vh,54px); line-height:1.4; min-height:1.4em; }
 </style>
 </head>
 <body>
@@ -434,9 +458,17 @@ main { padding-bottom:28px; }
   <p id="file-msg">ファイルはこのパソコンのブラウザの中にだけ保存され、インターネットには送りません。答えに出る曲名は「✎」で直せます。</p>
   <div class="sec">曲名だけで追加（音はミュージックなどで流す）</div>
   <div class="field"><input id="manual" placeholder="例：パプリカ／Foorin"><button class="ibtn" id="manual-btn">追加</button></div>
-  <div class="sec">出題リスト <span id="cnt"></span> <button class="ibtn" id="shuffle-btn" style="margin-left:8px">🔀 シャッフル</button> <button class="ibtn" id="clear-songs" style="margin-left:4px">🗑 全部消す</button></div>
+  <div class="sec">出題リスト <span id="cnt"></span> <button class="ibtn" id="shuffle-btn" style="margin-left:8px">🔀 シャッフル</button> <button class="ibtn" id="roul-btn" style="margin-left:4px">🎯 回数ルーレット</button> <button class="ibtn" id="clear-songs" style="margin-left:4px">🗑 全部消す</button></div>
   <div class="list" id="slist"></div>
   <div class="dlg-foot"><button class="ibtn" id="list-close">閉じる</button></div>
+</dialog>
+
+<dialog id="roul-dlg">
+  <h3>🎯 シャッフル回数ルーレット</h3>
+  <p>出た数だけ、自動でシャッフルします。</p>
+  <div class="wheelbox"><div class="wheel" id="wheel"></div><div class="wheel-pin"></div><div class="wheel-hub" id="wheel-hub">？</div></div>
+  <p id="roul-msg"></p>
+  <div class="dlg-foot" style="align-items:center"><button class="btn b-go" id="roul-go">▶ スタート</button><button class="ibtn" id="roul-close">閉じる</button></div>
 </dialog>
 
 <dialog id="sp-dlg">
@@ -971,14 +1003,81 @@ $('clear-songs').onclick = () => {
   if (!confirm(`出題リストの${songs.length}曲をすべて消しますか？\n（得点は消えません。第1問に戻ります）`)) return;
   songs = []; qIndex = 0; Files.clear().catch(() => {}); newQuestion(); renderList();
 };
-$('shuffle-btn').onclick = () => {
-  const from = Math.min(qIndex, songs.length);
+function shuffleOnce(start = qIndex) {
+  const from = Math.min(start, songs.length);
   const rest = songs.slice(from);
   if (rest.length < 2) return;
   for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
   songs = songs.slice(0, from).concat(rest);
   renderList(); render();
+}
+$('shuffle-btn').onclick = () => shuffleOnce();
+
+// ===== シャッフル回数のルーレット（0〜10回。止まった数だけ自動でシャッフルする。映す画面にも同じものを映す） =====
+const ROUL_N = 11, ROUL_DEG = 360 / ROUL_N, ROUL_SPIN = 4000, ROUL_STEP = 300;   // マスの数、1マスの角度、回る時間、シャッフル1回ごとの間隔（ミリ秒）
+let roulAngle = 0, roulAnim = 0, roulRun = 0, roulLeft = 0;   // 今の角度、動きの番号、実行の番号（閉じたら前の動きを止める）、残りのシャッフル回数
+$('wheel').innerHTML = Array.from({ length: ROUL_N }, (_, i) => `<span style="--i:${i}">${i}</span>`).join('');
+const roulNum = deg => ((Math.round(-deg / ROUL_DEG) % ROUL_N) + ROUL_N) % ROUL_N;   // 真上の針が指している数
+// ルーレットの表示を変える（先生用・映す画面で共通）。先生用で変えた内容は、映す画面にも送る
+function roulView(v) {
+  const d = $('roul-dlg');
+  if (v.open === true && !d.open) d.showModal();
+  if (v.angle !== undefined) { roulAnim++; roulAngle = v.angle; $('wheel').style.transform = `rotate(${roulAngle}deg)`; }
+  if (v.hub !== undefined) $('wheel-hub').textContent = v.hub;
+  if (v.msg !== undefined) $('roul-msg').textContent = v.msg;
+  if (v.spin) roulSpin(v.spin.from, v.spin.to);
+  if (v.open === false) { roulAnim++; if (d.open) d.close(); }
+  if (bc && !SCREEN) bc.postMessage({ roul: v });
+}
+function roulSpin(from, to) {
+  const id = ++roulAnim, t0 = performance.now(); let last = roulNum(from);
+  const frame = now => {
+    if (id !== roulAnim) return;
+    const p = Math.min(1, Math.max(0, (now - t0) / ROUL_SPIN));
+    roulAngle = from + (to - from) * (1 - (1 - p) ** 3);   // はじめは速く、だんだんゆっくり
+    $('wheel').style.transform = `rotate(${roulAngle}deg)`;
+    const v = roulNum(roulAngle);
+    if (v !== last) { last = v; $('wheel-hub').textContent = v; if (!SCREEN) sfx.tick(false); }
+    if (p < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+// 混ぜ始める位置。出題中・正解表示中は今の曲を動かさない（答えが途中で別の曲に変わらないように）
+const roulFrom = () => qIndex + (!testMode && (solved || state.phase === 'open') ? 1 : 0);
+$('roul-btn').onclick = () => {
+  const ok = songs.length - roulFrom() >= 2;
+  $('roul-go').disabled = !ok; $('roul-go').textContent = '▶ スタート';
+  roulView({ open: true, angle: roulAngle, hub: '？', msg: '何回シャッフルするかな？' });
+  if (!ok) $('roul-msg').textContent = 'まだ出題していない曲が2曲以上あるときに使えます';
 };
+$('roul-go').onclick = () => {
+  const run = ++roulRun, n = Math.floor(Math.random() * ROUL_N);   // 出る数を先に公平に決め、そこで止まるように回す
+  const to = -360 * 6 - n * ROUL_DEG + (Math.random() - .5) * ROUL_DEG * .7;   // 境目で止まらないよう、マスの内側に収める
+  $('roul-go').disabled = true;
+  roulView({ hub: '？', msg: 'ドキドキ…', spin: { from: roulAngle % 360, to } });
+  setTimeout(() => {
+    if (run !== roulRun) return;
+    roulView({ angle: to, hub: n, msg: n ? `${n}回に決定！` : '0回！ シャッフルなし！' }); sfx.fanfare();
+    roulLeft = n; setTimeout(() => roulShuffle(run, n), 1500);
+  }, ROUL_SPIN);
+};
+function roulShuffle(run, n) {
+  if (run !== roulRun) return;
+  if (roulLeft > 0) {
+    shuffleOnce(roulFrom()); roulLeft--;
+    roulView({ msg: `🔀 シャッフル中… ${n - roulLeft} / ${n}回` });
+    setTimeout(() => roulShuffle(run, n), ROUL_STEP); return;
+  }
+  if (n) roulView({ msg: `✅ ${n}回シャッフルしました！` });
+  $('roul-go').textContent = '▶ もう一度'; $('roul-go').disabled = false;
+}
+// 回っている途中で閉じたら取り消し。数が決まった後に閉じたら、残りの回数をすぐに済ませる
+function roulClose() {
+  roulRun++; while (roulLeft > 0) { shuffleOnce(roulFrom()); roulLeft--; }
+  roulView({ open: false });
+}
+$('roul-close').onclick = roulClose;
+$('roul-dlg').onclose = () => { if (!SCREEN && !$('roul-dlg').open) roulClose(); };   // Escキーで閉じたとき（知らせが遅れて届くことがあるので、開き直していたら何もしない）
 $('slist').onclick = e => {
   const up = e.target.dataset.up, del = e.target.dataset.del, ed = e.target.dataset.edit;
   if (up > 0) { const i = +up; [songs[i - 1], songs[i]] = [songs[i], songs[i - 1]]; }
@@ -1213,6 +1312,7 @@ if (SCREEN) {
   document.title = 'イントロクイズ（映す画面）';
   bc && (bc.onmessage = e => {
     const m = e.data; if (m.hello) return;
+    if (m.roul) { roulView(m.roul); return; }
     if ('result' in m) { if (m.result) { $('result-body').innerHTML = m.result; $('result').classList.add('show'); fitResult(); } else $('result').classList.remove('show'); return; }
     $('status').textContent = m.status; $('status').className = m.cls;
     setCenter(m.center); $('order').innerHTML = m.order; $('rows').innerHTML = m.rows; fitBoard(false); fitAnswer();
@@ -1221,7 +1321,8 @@ if (SCREEN) {
   });
   bc && bc.postMessage({ hello: true });   // 開いたらすぐ今の表示をもらう
 } else {
-  bc && (bc.onmessage = e => { if (e.data.hello) render(); });
+  bc && (bc.onmessage = e => { if (!e.data.hello) return; render();
+    if ($('roul-dlg').open) bc.postMessage({ roul: { open: true, angle: roulAngle, hub: $('wheel-hub').textContent, msg: $('roul-msg').textContent } }); });
   Sp.onChange = render;
   Sp.init();
   restoreLive();
